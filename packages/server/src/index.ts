@@ -1,10 +1,16 @@
 declare const Bun: any;
 declare const process: any;
 
-import { CodeGeneratorRegistry, Userver03Generator, GrafcetIR } from '@grafcet/core';
+import {
+  CodeGeneratorRegistry,
+  Userver03Generator,
+  ArduinoGenerator,
+  ProjectIR,
+} from '@grafcet/core';
 
 // Garantir que os geradores estão registrados
 CodeGeneratorRegistry.register(new Userver03Generator());
+CodeGeneratorRegistry.register(new ArduinoGenerator());
 
 const PORT = Number(process.env.PORT) || 3501;
 
@@ -40,7 +46,7 @@ const server = Bun.serve({
       try {
         const body = await req.json();
         const targetId = body.targetId || 'userver03';
-        const ir: GrafcetIR = body.ir || body;
+        const ir: ProjectIR = body.ir || body;
 
         const output = CodeGeneratorRegistry.generate(targetId, ir);
         return Response.json({ success: true, output }, { headers: corsHeaders });
@@ -55,7 +61,7 @@ const server = Bun.serve({
         const body = await req.json();
         const deviceIp = body.deviceIp; // Ex: "192.168.1.50" ou "10.10.0.5"
         const targetId = body.targetId || 'userver03';
-        const ir: GrafcetIR = body.ir;
+        const ir: ProjectIR = body.ir;
 
         if (!deviceIp) {
           return Response.json({ success: false, error: "O campo 'deviceIp' é obrigatório." }, { status: 400, headers: corsHeaders });

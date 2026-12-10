@@ -1,5 +1,5 @@
 import { ICodeGenerator, GeneratedOutput } from './ICodeGenerator.js';
-import { GrafcetIR } from '../ir/GrafcetIR.js';
+import { ProjectIR } from '../ir/LadderIR.js';
 export declare class CodeGeneratorRegistry {
     private static generators;
     static register(generator: ICodeGenerator): void;
@@ -9,5 +9,5 @@ export declare class CodeGeneratorRegistry {
         name: string;
         fileExtension: string;
     }[];
-    static generate(targetId: string, ir: GrafcetIR): GeneratedOutput;
+    static generate(targetId: string, ir: ProjectIR): GeneratedOutput;
 }

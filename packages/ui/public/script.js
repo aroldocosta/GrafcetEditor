@@ -1619,16 +1619,45 @@ setInterval(updateStepsView, 100);
    Funções de Persistência (localStorage, Auto-Save, Export / Import JSON)
    ========================================================================== */
 
+function syncWorkspaceLanguageUI(lang) {
+  const activeLang = lang === "ladder" ? "ladder" : "grafcet";
+  const grafcetPalette = document.getElementById("palette");
+  const grafcetViewport = document.getElementById("canvas-viewport");
+  const ladderPalette = document.getElementById("ladder-palette");
+  const ladderWorkspace = document.getElementById("ladder-workspace");
+
+  if (activeLang === "ladder") {
+    if (grafcetPalette) grafcetPalette.style.display = "none";
+    if (grafcetViewport) grafcetViewport.style.display = "none";
+    if (ladderPalette) ladderPalette.style.display = "flex";
+    if (ladderWorkspace) ladderWorkspace.style.display = "flex";
+    if (window.LadderEditor) {
+      window.LadderEditor.init();
+      window.LadderEditor.render();
+    }
+  } else {
+    if (grafcetPalette) grafcetPalette.style.display = "flex";
+    if (grafcetViewport) grafcetViewport.style.display = "block";
+    if (ladderPalette) ladderPalette.style.display = "none";
+    if (ladderWorkspace) ladderWorkspace.style.display = "none";
+  }
+}
+
+window.onProjectLanguageChanged = syncWorkspaceLanguageUI;
+
 function saveDiagramToStorage() {
   try {
+    const activeLang = typeof getActiveProjectLanguage === "function" ? getActiveProjectLanguage() : "grafcet";
     const data = {
-      version: 2,
+      version: 3,
+      language: activeLang,
       timestamp: Date.now(),
       hardware: typeof getActiveHardwareConfig === "function" ? getActiveHardwareConfig() : undefined,
       counters: {
         boxCounter,
         transitionCounter
       },
+      ladder: activeLang === "ladder" && window.LadderEditor ? window.LadderEditor.getStateData() : undefined,
       steps: stepsList.map(step => ({
         id: step.id,
         type: step.type,
@@ -1699,15 +1728,43 @@ function clearCanvasDOM() {
 }
 
 function restoreDiagram(data) {
-  if (!data || !Array.isArray(data.steps)) return false;
+  if (!data || typeof data !== "object") return false;
+  const targetLang =
+    data.language === "ladder" || (data.ladder && Array.isArray(data.ladder.rungs))
+      ? "ladder"
+      : "grafcet";
+
+  if (targetLang === "grafcet" && !Array.isArray(data.steps)) return false;
+  if (targetLang === "ladder" && (!data.ladder || !Array.isArray(data.ladder.rungs))) return false;
+
+  if (isSimulationActive) {
+    toggleSimulationMode();
+  }
 
   clearCanvasDOM();
+
+  if (typeof setActiveProjectLanguage === "function") {
+    setActiveProjectLanguage(targetLang);
+  } else {
+    syncWorkspaceLanguageUI(targetLang);
+  }
 
   if (typeof setActiveHardwareConfig === "function") {
     const hwToApply = data.hardware
       ? data.hardware
       : (typeof createDefaultHardwareConfig === "function" ? createDefaultHardwareConfig("userver03") : null);
     if (hwToApply) setActiveHardwareConfig(hwToApply);
+  }
+
+  if (targetLang === "ladder") {
+    boxCounter = 0;
+    transitionCounter = 0;
+    if (window.LadderEditor) {
+      window.LadderEditor.init();
+      window.LadderEditor.loadStateData(data.ladder);
+    }
+    if (typeof updatePlatformToolbarUI === "function") updatePlatformToolbarUI();
+    return true;
   }
 
   boxCounter = data.counters?.boxCounter || 0;
@@ -1920,12 +1977,21 @@ function updateProjectNameUI(name) {
 }
 
 function newDiagram() {
-  if (stepsList.length > 0) {
-    if (!confirm("Deseja iniciar um novo diagrama? As alterações não salvas serão perdidas.")) {
+  if (isSimulationActive) {
+    toggleSimulationMode();
+  }
+  const activeLang = typeof getActiveProjectLanguage === "function" ? getActiveProjectLanguage() : "grafcet";
+  const hasGrafcetContent = activeLang === "grafcet" && stepsList.length > 0;
+  const hasLadderContent = activeLang === "ladder" && window.LadderEditor && window.LadderEditor.hasContent();
+  if (hasGrafcetContent || hasLadderContent) {
+    if (!confirm("Deseja iniciar um novo projeto? As alterações não salvas serão perdidas.")) {
       return;
     }
   }
   clearCanvasDOM();
+  if (window.LadderEditor) {
+    window.LadderEditor.resetToStarter();
+  }
   boxCounter = 0;
   transitionCounter = 0;
   localStorage.removeItem(STORAGE_KEY);
@@ -1982,7 +2048,11 @@ async function openProject() {
 async function saveProject() {
   saveDiagramToStorage();
   const raw = localStorage.getItem(STORAGE_KEY);
-  if (!raw || stepsList.length === 0) {
+  const activeLang = typeof getActiveProjectLanguage === "function" ? getActiveProjectLanguage() : "grafcet";
+  const hasContent = activeLang === "ladder"
+    ? Boolean(window.LadderEditor && window.LadderEditor.hasContent())
+    : stepsList.length > 0;
+  if (!raw || !hasContent) {
     showToast("Nenhum elemento no diagrama para salvar.", 2000);
     return;
   }
@@ -1991,9 +2061,9 @@ async function saveProject() {
     try {
       if (!currentFileHandle) {
         currentFileHandle = await window.showSaveFilePicker({
-          suggestedName: currentFileName || "meu_grafcet.json",
+          suggestedName: currentFileName || (activeLang === "ladder" ? "meu_ladder.json" : "meu_grafcet.json"),
           types: [{
-            description: "Diagrama GRAFCET JSON (*.json)",
+            description: "Projeto CLP JSON (*.json)",
             accept: { "application/json": [".json"] }
           }]
         });
@@ -2021,11 +2091,16 @@ async function saveProject() {
 function exportDiagram() {
   saveDiagramToStorage();
   const raw = localStorage.getItem(STORAGE_KEY);
-  if (!raw || stepsList.length === 0) {
+  const activeLang = typeof getActiveProjectLanguage === "function" ? getActiveProjectLanguage() : "grafcet";
+  const hasContent = activeLang === "ladder"
+    ? Boolean(window.LadderEditor && window.LadderEditor.hasContent())
+    : stepsList.length > 0;
+  if (!raw || !hasContent) {
     alert("Nenhum diagrama para salvar.");
     return;
   }
-  const filename = currentFileName || `grafcet_diagram_${Date.now()}.json`;
+  const prefix = activeLang === "ladder" ? "ladder_diagram" : "grafcet_diagram";
+  const filename = currentFileName || `${prefix}_${Date.now()}.json`;
   const blob = new Blob([raw], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -2076,7 +2151,14 @@ window.addEventListener("keydown", e => {
 
 window.addEventListener("beforeunload", saveDiagramToStorage);
 setTimeout(() => {
+  if (window.LadderEditor) {
+    window.LadderEditor.init();
+  }
   const loaded = loadDiagramFromStorage();
+  if (!loaded) {
+    const activeLang = typeof getActiveProjectLanguage === "function" ? getActiveProjectLanguage() : "grafcet";
+    syncWorkspaceLanguageUI(activeLang);
+  }
   updateCanvasWrapperSize();
   centerCanvasViewport();
   if (window.simulationRack) {
@@ -2431,33 +2513,50 @@ function toggleSimulationMode() {
   const rack = window.simulationRack;
 
   if (!isSimulationActive) {
-    if (!stepsList || stepsList.length === 0) {
-      if (typeof showToast === "function") {
-        showToast("Adicione pelo menos uma etapa antes de simular o GRAFCET.", 3000);
-      } else {
-        alert("Adicione pelo menos uma etapa antes de simular o GRAFCET.");
-      }
-      return;
-    }
-
+    const activeLang = typeof getActiveProjectLanguage === "function" ? getActiveProjectLanguage() : "grafcet";
     let ir = null;
-    try {
-      if (typeof buildGrafcetIR === "function") {
-        ir = buildGrafcetIR(stepsList);
-      }
-    } catch (err) {
-      console.error("Erro ao compilar GRAFCET para simulação:", err);
-      if (typeof showToast === "function") {
-        showToast("Erro na validação do diagrama para simulação.", 3000);
-      }
-      return;
-    }
 
-    if (!ir || !ir.steps || ir.steps.length === 0) {
-      if (typeof showToast === "function") {
-        showToast("Diagrama vazio ou sem etapas válidas para simular.", 3000);
+    if (activeLang === "ladder") {
+      if (!window.LadderEditor || typeof buildLadderIR !== "function" || !window.GrafcetCore?.LadderValidator) {
+        alert("Motor Ladder indisponível.");
+        return;
       }
-      return;
+      ir = buildLadderIR();
+      const activeProfile = typeof getActivePlatformProfile === "function" ? getActivePlatformProfile() : null;
+      const activeHw = typeof getActiveHardwareConfig === "function" ? getActiveHardwareConfig() : null;
+      const val = window.GrafcetCore.LadderValidator.validate(ir, activeProfile, activeHw);
+      if (!val.isValid) {
+        alert("Corrija os erros do Ladder antes de simular:\n\n• " + val.errors.join("\n• "));
+        return;
+      }
+    } else {
+      if (!stepsList || stepsList.length === 0) {
+        if (typeof showToast === "function") {
+          showToast("Adicione pelo menos uma etapa antes de simular o GRAFCET.", 3000);
+        } else {
+          alert("Adicione pelo menos uma etapa antes de simular o GRAFCET.");
+        }
+        return;
+      }
+
+      try {
+        if (typeof buildGrafcetIR === "function") {
+          ir = buildGrafcetIR(stepsList);
+        }
+      } catch (err) {
+        console.error("Erro ao compilar GRAFCET para simulação:", err);
+        if (typeof showToast === "function") {
+          showToast("Erro na validação do diagrama para simulação.", 3000);
+        }
+        return;
+      }
+
+      if (!ir || !ir.steps || ir.steps.length === 0) {
+        if (typeof showToast === "function") {
+          showToast("Diagrama vazio ou sem etapas válidas para simular.", 3000);
+        }
+        return;
+      }
     }
 
     isSimulationActive = true;

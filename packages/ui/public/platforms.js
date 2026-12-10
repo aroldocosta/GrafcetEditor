@@ -274,6 +274,26 @@
   }
 
   let activeHardwareConfig = createDefaultHardwareConfig('userver03');
+  let activeProjectLanguage = 'grafcet';
+
+  function normalizeLanguage(lang) {
+    return lang === 'ladder' ? 'ladder' : 'grafcet';
+  }
+
+  function getActiveProjectLanguage() {
+    return activeProjectLanguage;
+  }
+
+  function setActiveProjectLanguage(lang) {
+    activeProjectLanguage = normalizeLanguage(lang);
+    if (typeof root.onProjectLanguageChanged === 'function') {
+      root.onProjectLanguageChanged(activeProjectLanguage);
+    }
+    if (typeof root.updatePlatformToolbarUI === 'function') {
+      root.updatePlatformToolbarUI();
+    }
+    return activeProjectLanguage;
+  }
 
   function getActiveHardwareConfig() {
     return cloneHardwareConfig(activeHardwareConfig);
@@ -405,6 +425,14 @@
   }
 
   function auditPlatformCompatibility(ir, targetProfile, targetHardware) {
+    if (
+      ir &&
+      (ir.language === 'ladder' || Array.isArray(ir.rungs)) &&
+      root.GrafcetCore &&
+      typeof root.GrafcetCore.auditPlatformCompatibility === 'function'
+    ) {
+      return root.GrafcetCore.auditPlatformCompatibility(ir, targetProfile, targetHardware);
+    }
     const issues = [];
     const p = targetProfile || getActivePlatformProfile();
     const hw = targetHardware || (ir && ir.hardware) || getActiveHardwareConfig();
@@ -539,10 +567,17 @@
   }
 
   function getCurrentPlatformAudit() {
-    if (typeof root.buildGrafcetIR !== 'function' || typeof root.stepsList === 'undefined') {
-      return { compatible: true, errors: [], warnings: [], issues: [] };
-    }
     try {
+      if (activeProjectLanguage === 'ladder') {
+        if (typeof root.buildLadderIR !== 'function') {
+          return { compatible: true, errors: [], warnings: [], issues: [] };
+        }
+        const ir = root.buildLadderIR();
+        return auditPlatformCompatibility(ir, getActivePlatformProfile(), getActiveHardwareConfig());
+      }
+      if (typeof root.buildGrafcetIR !== 'function' || typeof root.stepsList === 'undefined') {
+        return { compatible: true, errors: [], warnings: [], issues: [] };
+      }
       const ir = root.buildGrafcetIR(root.stepsList, { skipStructureValidation: true });
       return auditPlatformCompatibility(ir, getActivePlatformProfile(), getActiveHardwareConfig());
     } catch {
@@ -555,6 +590,17 @@
     const p = getActivePlatformProfile();
     const hw = getActiveHardwareConfig();
     const ch = getEffectiveChannels(p, hw);
+
+    const langBadge = document.getElementById('language-badge-display');
+    if (langBadge) {
+      const isLadder = activeProjectLanguage === 'ladder';
+      langBadge.textContent = isLadder ? 'Ladder (LD)' : 'GRAFCET (SFC)';
+      langBadge.classList.toggle('lang-ladder', isLadder);
+      langBadge.classList.toggle('lang-grafcet', !isLadder);
+      langBadge.title = isLadder
+        ? 'Linguagem do projeto: Ladder (IEC 61131-3)'
+        : 'Linguagem do projeto: GRAFCET (IEC 60848)';
+    }
 
     const badgeBtn = document.getElementById('platform-badge-btn');
     if (badgeBtn) {
@@ -647,6 +693,7 @@
     if (existing) existing.remove();
 
     const currentHw = getActiveHardwareConfig();
+    let draftLanguage = normalizeLanguage(options.preselectLanguage || activeProjectLanguage);
     let draftPlatformId = options.preselectPlatformId || currentHw.platformId || 'userver03';
     let draftHw = draftPlatformId === currentHw.platformId
       ? cloneHardwareConfig(currentHw)
@@ -779,15 +826,51 @@
       const isManaged = profile.id === 'userver03';
 
       const modalTitle = mode === 'initial' || mode === 'new'
-        ? 'Configurar Plataforma de Destino do Projeto'
+        ? 'Novo Projeto — Linguagem e Plataforma de Destino'
         : 'Plataforma e Mapeamento de Pinos';
 
-      const cancelLabel = mode === 'initial' ? 'Usar Padrão (uServer03)' : 'Cancelar';
+      const cancelLabel = mode === 'initial' ? 'Usar Padrão (GRAFCET · uServer03)' : 'Cancelar';
+      const langShortLabel = draftLanguage === 'ladder' ? 'Ladder' : 'GRAFCET';
       const confirmLabel = mode === 'initial' || mode === 'new'
-        ? `Iniciar Projeto (${profile.shortName})`
+        ? `Iniciar Projeto (${langShortLabel} · ${profile.shortName})`
         : pendingMigrationAudit
           ? `Confirmar Troca e Ajustar Manualmente (${profile.shortName})`
           : `Aplicar ${profile.shortName}`;
+
+      const grafcetLangActive = draftLanguage === 'grafcet' ? 'active' : '';
+      const ladderLangActive = draftLanguage === 'ladder' ? 'active' : '';
+      const languageSectionHtml = (mode === 'initial' || mode === 'new')
+        ? `
+          <div class="language-selector-section">
+            <div class="section-step-title">1. Escolha a Linguagem de Programação</div>
+            <div class="language-category-grid">
+              <button type="button" class="platform-cat-card language-card ${grafcetLangActive}" id="card-lang-grafcet">
+                <div class="cat-card-top">
+                  <span class="cat-badge lang-sfc">IEC 60848 · SFC</span>
+                  <span class="cat-tag">Sequencial / Paralelo</span>
+                </div>
+                <h3>GRAFCET</h3>
+                <p>Diagrama de etapas, transições, ações qualificadoras (X/S/R/Z/T) e divergência/convergência AND/OR.</p>
+              </button>
+
+              <button type="button" class="platform-cat-card language-card ${ladderLangActive}" id="card-lang-ladder">
+                <div class="cat-card-top">
+                  <span class="cat-badge lang-ld">IEC 61131-3 · LD</span>
+                  <span class="cat-tag">Lógica de Contatos</span>
+                </div>
+                <h3>Ladder</h3>
+                <p>Rungs com contatos NA/NF, ramos em paralelo (OR), bobinas (Normal/Set/Reset/Toggle) e timers.</p>
+              </button>
+            </div>
+          </div>
+          <div class="section-step-title">2. Escolha a Plataforma de Destino</div>
+        `
+        : `
+          <div class="project-language-pill">
+            Linguagem do projeto atual: <strong>${activeProjectLanguage === 'ladder' ? 'Ladder (IEC 61131-3)' : 'GRAFCET (IEC 60848)'}</strong>
+            <span>(definida na criação do projeto)</span>
+          </div>
+        `;
 
       const managedCardActive = isManaged ? 'active' : '';
       const openCardActive = !isManaged ? 'active' : '';
@@ -867,9 +950,13 @@
         <div class="platform-modal-header">
           <div>
             <h2>${modalTitle}</h2>
-            <p class="platform-modal-sub">A plataforma selecionada define as portas I/O, limites de memória, simulador e formatos de geração disponíveis no projeto.</p>
+            <p class="platform-modal-sub">${mode === 'initial' || mode === 'new'
+              ? 'Selecione a linguagem (GRAFCET ou Ladder) e o hardware alvo para habilitar validadores, simulador e geradores.'
+              : 'A plataforma selecionada define as portas I/O, limites de memória, simulador e formatos de geração disponíveis no projeto.'}</p>
           </div>
         </div>
+
+        ${languageSectionHtml}
 
         <div class="platform-category-grid">
           <button type="button" class="platform-cat-card ${openCardActive}" id="card-cat-open">
@@ -899,6 +986,22 @@
           <button type="button" id="platform-confirm-btn" class="modal-btn" style="background:${pendingMigrationAudit ? '#d97706' : '#2563eb'}; color:#fff; font-weight:600;">${confirmLabel}</button>
         </div>
       `;
+
+      const langGrafcetCard = modal.querySelector('#card-lang-grafcet');
+      if (langGrafcetCard) {
+        langGrafcetCard.addEventListener('click', () => {
+          draftLanguage = 'grafcet';
+          render();
+        });
+      }
+
+      const langLadderCard = modal.querySelector('#card-lang-ladder');
+      if (langLadderCard) {
+        langLadderCard.addEventListener('click', () => {
+          draftLanguage = 'ladder';
+          render();
+        });
+      }
 
       modal.querySelector('#card-cat-managed').addEventListener('click', () => {
         draftPlatformId = 'userver03';
@@ -965,6 +1068,7 @@
       modal.querySelector('#platform-cancel-btn').addEventListener('click', () => {
         overlay.remove();
         if (mode === 'initial') {
+          setActiveProjectLanguage('grafcet');
           setActiveHardwareConfig(createDefaultHardwareConfig('userver03'));
           if (typeof root.debouncedSaveDiagram === 'function') root.debouncedSaveDiagram();
         }
@@ -974,33 +1078,48 @@
         const targetProfile = getPlatformProfile(draftPlatformId);
 
         // Na troca com diagrama preenchido, audita compatibilidade (Fluxo B2)
-        if (
-          (mode === 'switch' || mode === 'pins') &&
-          typeof root.buildGrafcetIR === 'function' &&
-          Array.isArray(root.stepsList) &&
-          root.stepsList.some((s) => s.type === 'start_step' || s.type === 'active_step') &&
-          !pendingMigrationAudit
-        ) {
+        if ((mode === 'switch' || mode === 'pins') && !pendingMigrationAudit) {
           try {
-            const ir = root.buildGrafcetIR(root.stepsList, { skipStructureValidation: true });
-            const audit = auditPlatformCompatibility(ir, targetProfile, draftHw);
-            if (!audit.compatible) {
-              pendingMigrationAudit = audit;
-              render();
-              return;
+            let irToAudit = null;
+            if (activeProjectLanguage === 'ladder' && typeof root.buildLadderIR === 'function') {
+              const ladderIr = root.buildLadderIR();
+              if (ladderIr && Array.isArray(ladderIr.rungs) && ladderIr.rungs.length > 0) {
+                irToAudit = ladderIr;
+              }
+            } else if (
+              typeof root.buildGrafcetIR === 'function' &&
+              Array.isArray(root.stepsList) &&
+              root.stepsList.some((s) => s.type === 'start_step' || s.type === 'active_step')
+            ) {
+              irToAudit = root.buildGrafcetIR(root.stepsList, { skipStructureValidation: true });
+            }
+
+            if (irToAudit) {
+              const audit = auditPlatformCompatibility(irToAudit, targetProfile, draftHw);
+              if (!audit.compatible) {
+                pendingMigrationAudit = audit;
+                render();
+                return;
+              }
             }
           } catch (err) {
             console.warn('Erro durante auditoria de plataforma:', err);
           }
         }
 
+        if (mode === 'initial' || mode === 'new') {
+          setActiveProjectLanguage(draftLanguage);
+        }
         const saved = setActiveHardwareConfig(draftHw);
         overlay.remove();
         if (typeof root.debouncedSaveDiagram === 'function') root.debouncedSaveDiagram();
         if (typeof root.showToast === 'function') {
+          const langPrefix = (mode === 'initial' || mode === 'new')
+            ? `${draftLanguage === 'ladder' ? 'Ladder' : 'GRAFCET'} · `
+            : '';
           const msg = pendingMigrationAudit
             ? `Plataforma alterada para ${targetProfile.shortName}. Ajuste os itens sinalizados no editor.`
-            : `Plataforma definida: ${targetProfile.shortName}`;
+            : `Projeto configurado: ${langPrefix}${targetProfile.shortName}`;
           root.showToast(msg, 3200);
         }
         if (onConfirm) onConfirm(saved);
@@ -1015,6 +1134,8 @@
   root.PLATFORM_PROFILES = PLATFORM_PROFILES;
   root.getPlatformProfile = getPlatformProfile;
   root.createDefaultHardwareConfig = createDefaultHardwareConfig;
+  root.getActiveProjectLanguage = getActiveProjectLanguage;
+  root.setActiveProjectLanguage = setActiveProjectLanguage;
   root.getActiveHardwareConfig = getActiveHardwareConfig;
   root.setActiveHardwareConfig = setActiveHardwareConfig;
   root.getActivePlatformProfile = getActivePlatformProfile;
@@ -1032,6 +1153,8 @@
       PLATFORM_PROFILES,
       getPlatformProfile,
       createDefaultHardwareConfig,
+      getActiveProjectLanguage,
+      setActiveProjectLanguage,
       getActiveHardwareConfig,
       setActiveHardwareConfig,
       getActivePlatformProfile,

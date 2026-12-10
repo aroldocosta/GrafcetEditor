@@ -3,10 +3,11 @@
 
 <head>
   <meta charset="UTF-8" />
-  <title>Drag & Drop GRAFCET</title>
-  <link rel="stylesheet" href="modal.css?v=23">
-  <link rel="stylesheet" href="style.css?v=23" />
-  <link rel="stylesheet" href="simulation-rack.css?v=23" />
+  <title>GRAFCET & Ladder Editor</title>
+  <link rel="stylesheet" href="modal.css?v=24">
+  <link rel="stylesheet" href="style.css?v=26" />
+  <link rel="stylesheet" href="ladder.css?v=27" />
+  <link rel="stylesheet" href="simulation-rack.css?v=24" />
 </head>
 
 <body>
@@ -19,6 +20,9 @@
       <div class="project-tag" id="project-file-display" title="Arquivo do Projeto Atual">
         <span class="file-status-icon">📄</span>
         <span id="current-project-label">Sem título</span>
+      </div>
+      <div class="language-badge lang-grafcet" id="language-badge-display" title="Linguagem de programação do projeto atual">
+        GRAFCET (SFC)
       </div>
       <button type="button" class="platform-badge-btn" id="platform-badge-btn" onclick="showPlatformModal({ mode: 'switch' })" title="Alterar plataforma de hardware ou configurar pinos">
         <span class="platform-dot" style="background:#0284c7;"></span>
@@ -165,6 +169,76 @@
       </div>
     </div>
 
+    <div id="ladder-palette" style="display: none;">
+      <div class="ladder-palette-group">
+        <div class="ladder-palette-header">Contatos &amp; Lógica</div>
+        <button type="button" class="ladder-tool-btn" data-ladder-tool="contact-no" draggable="true" title="Adicionar Contato Normalmente Aberto (-| |-)">
+          <span class="ld-sym">┤ ├</span>
+          <span>Contato NA</span>
+        </button>
+        <button type="button" class="ladder-tool-btn" data-ladder-tool="contact-nc" draggable="true" title="Adicionar Contato Normalmente Fechado (-|/|-)">
+          <span class="ld-sym">┤/├</span>
+          <span>Contato NF</span>
+        </button>
+        <button type="button" class="ladder-tool-btn" data-ladder-tool="compare" draggable="true" title="Adicionar Comparador Analógico ([A &gt; V])">
+          <span class="ld-sym">[A&gt;]</span>
+          <span>Comparador</span>
+        </button>
+        <button type="button" class="ladder-tool-btn" data-ladder-tool="branch" draggable="true" title="Adicionar Ramo Paralelo (OR) ao contato selecionado">
+          <span class="ld-sym">╦═╩</span>
+          <span>Ramo Paralelo</span>
+        </button>
+      </div>
+
+      <div class="ladder-palette-group">
+        <div class="ladder-palette-header">Bobinas &amp; Blocos</div>
+        <button type="button" class="ladder-tool-btn" data-ladder-tool="coil-normal" draggable="true" title="Bobina Normal (-( )-)">
+          <span class="ld-sym">( )</span>
+          <span>Bobina Normal</span>
+        </button>
+        <button type="button" class="ladder-tool-btn" data-ladder-tool="coil-set" draggable="true" title="Bobina Set / Retenção (-(S)-)">
+          <span class="ld-sym">(S)</span>
+          <span>Bobina Set</span>
+        </button>
+        <button type="button" class="ladder-tool-btn" data-ladder-tool="coil-reset" draggable="true" title="Bobina Reset (-(R)-)">
+          <span class="ld-sym">(R)</span>
+          <span>Bobina Reset</span>
+        </button>
+        <button type="button" class="ladder-tool-btn" data-ladder-tool="coil-toggle" draggable="true" title="Bobina Toggle / Pulso (-(Z)-)">
+          <span class="ld-sym">(Z)</span>
+          <span>Bobina Toggle</span>
+        </button>
+        <button type="button" class="ladder-tool-btn" data-ladder-tool="timer" draggable="true" title="Temporizador (TON / TOFF / Piscante)">
+          <span class="ld-sym">[T]</span>
+          <span>Timer</span>
+        </button>
+        <button type="button" class="ladder-tool-btn" data-ladder-tool="counter" draggable="true" title="Contador (CTU / Reset)">
+          <span class="ld-sym">[C]</span>
+          <span>Contador</span>
+        </button>
+      </div>
+
+      <div class="ladder-palette-group">
+        <div class="ladder-palette-header">Estrutura</div>
+        <button type="button" class="ladder-tool-btn primary" id="btn-ladder-add-rung" title="Inserir novo degrau (rung) ao final">
+          <span class="ld-sym">➕</span>
+          <span>Novo Rung</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="ladder-workspace" style="display: none;">
+      <div class="ladder-toolbar-strip">
+        <div class="ladder-toolbar-info">
+          <span class="ladder-hint">💡 Clique em um contato/bobina para selecionar ou duplo-clique para editar o endereço. Use <strong>Ramo Paralelo</strong> para criar selo (OR).</span>
+        </div>
+        <div class="ladder-toolbar-actions">
+          <button type="button" class="ld-strip-btn" id="ld-btn-add-rung">+ Adicionar Rung</button>
+        </div>
+      </div>
+      <div id="ladder-rungs-container"></div>
+    </div>
+
     <div id="canvas-viewport">
       <div id="canvas-wrapper">
         <div id="canvas">
@@ -214,14 +288,16 @@
     </div>
   </div>
 
-  <script src="step.js?v=23"></script>
-  <script src="transition.js?v=23"></script>
-  <script src="action.js?v=23"></script>
-  <script src="platforms.js?v=23"></script>
-  <script src="compiler.js?v=23"></script>
-  <script src="simulation-engine.js?v=23"></script>
-  <script src="simulation-rack.js?v=23"></script>
-  <script src="script.js?v=23"></script>
+  <script src="core-bundle.js?v=24"></script>
+  <script src="step.js?v=24"></script>
+  <script src="transition.js?v=24"></script>
+  <script src="action.js?v=24"></script>
+  <script src="platforms.js?v=24"></script>
+  <script src="compiler.js?v=24"></script>
+  <script src="ladder-editor.js?v=26"></script>
+  <script src="simulation-engine.js?v=24"></script>
+  <script src="simulation-rack.js?v=24"></script>
+  <script src="script.js?v=24"></script>
 </body>
 
 </html>

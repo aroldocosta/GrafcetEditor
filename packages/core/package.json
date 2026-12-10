@@ -6,8 +6,8 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc",
-    "test": "vitest run"
+    "build": "bun x tsc",
+    "test": "bun test src/"
   },
   "keywords": ["grafcet", "sfc", "plc", "userver03", "compiler"],
   "author": "",

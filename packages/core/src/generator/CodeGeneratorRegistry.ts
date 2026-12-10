@@ -1,5 +1,5 @@
 import { ICodeGenerator, GeneratedOutput } from './ICodeGenerator.js';
-import { GrafcetIR } from '../ir/GrafcetIR.js';
+import { ProjectIR } from '../ir/LadderIR.js';
 
 export class CodeGeneratorRegistry {
   private static generators: Map<string, ICodeGenerator> = new Map();
@@ -20,7 +20,7 @@ export class CodeGeneratorRegistry {
     }));
   }
 
-  public static generate(targetId: string, ir: GrafcetIR): GeneratedOutput {
+  public static generate(targetId: string, ir: ProjectIR): GeneratedOutput {
     const generator = this.get(targetId);
     if (!generator) {
       throw new Error(`Code generator target '${targetId}' is not registered.`);

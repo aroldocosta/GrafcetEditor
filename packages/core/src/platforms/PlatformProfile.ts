@@ -1,4 +1,10 @@
 import { GrafcetIR } from '../ir/GrafcetIR.js';
+import {
+  LadderIR,
+  ProjectIR,
+  collectOperandsFromLadderNode,
+  isLadderIR,
+} from '../ir/LadderIR.js';
 
 export type PinCapability = 'DIGITAL_IN' | 'DIGITAL_OUT' | 'ANALOG_IN';
 
@@ -369,33 +375,38 @@ export function getEffectiveChannels(profile: PlatformProfile, hardware?: Projec
 }
 
 export function auditPlatformCompatibility(
-  ir: GrafcetIR,
+  ir: ProjectIR,
   targetProfile: PlatformProfile,
   targetHardware?: ProjectHardwareConfig
 ): PlatformAuditResult {
   const issues: PlatformAuditIssue[] = [];
   const effectiveHardware = targetHardware || ir.hardware || createDefaultHardwareConfig(targetProfile.id);
   const channels = getEffectiveChannels(targetProfile, effectiveHardware);
-  const steps = ir.steps || [];
-  const transitions = ir.transitions || [];
+  const ladderMode = isLadderIR(ir);
+  const grafcetIr = ladderMode ? null : (ir as GrafcetIR);
+  const ladderIr = ladderMode ? (ir as LadderIR) : null;
+  const steps = grafcetIr?.steps || [];
+  const transitions = grafcetIr?.transitions || [];
 
-  // 1. Limite de etapas / memórias
-  if (steps.length > targetProfile.limits.maxSteps) {
-    issues.push({
-      severity: 'error',
-      code: 'MAX_STEPS_EXCEEDED',
-      location: 'Diagrama',
-      message: `O diagrama possui ${steps.length} etapas, excedendo o limite de ${targetProfile.limits.maxSteps} da plataforma ${targetProfile.shortName}.`,
-    });
-  }
-  for (const step of steps) {
-    if (step.id > targetProfile.limits.maxSteps) {
+  // 1. Limite de etapas / memórias (GRAFCET)
+  if (!ladderMode) {
+    if (steps.length > targetProfile.limits.maxSteps) {
       issues.push({
         severity: 'error',
-        code: 'STEP_ID_EXCEEDED',
-        location: `Etapa ${step.id}`,
-        message: `Número da Etapa ${step.id} ultrapassa o máximo (${targetProfile.limits.maxSteps}) da plataforma ${targetProfile.shortName}.`,
+        code: 'MAX_STEPS_EXCEEDED',
+        location: 'Diagrama',
+        message: `O diagrama possui ${steps.length} etapas, excedendo o limite de ${targetProfile.limits.maxSteps} da plataforma ${targetProfile.shortName}.`,
       });
+    }
+    for (const step of steps) {
+      if (step.id > targetProfile.limits.maxSteps) {
+        issues.push({
+          severity: 'error',
+          code: 'STEP_ID_EXCEEDED',
+          location: `Etapa ${step.id}`,
+          message: `Número da Etapa ${step.id} ultrapassa o máximo (${targetProfile.limits.maxSteps}) da plataforma ${targetProfile.shortName}.`,
+        });
+      }
     }
   }
 
@@ -538,62 +549,83 @@ export function auditPlatformCompatibility(
     }
   };
 
-  // 3. Auditar ações das etapas
-  for (const step of steps) {
-    for (const action of step.actions || []) {
-      const qual = (action.qualifier || action.type || 'X').toUpperCase();
-      let res = (action.resourceType || 'Q').toUpperCase();
-      let ch = Number(action.channel) || 1;
-      if (action.target && !action.resourceType) {
-        const m = action.target.match(/^([a-zA-Z]+)(\d+)$/);
-        if (m) {
-          res = m[1].toUpperCase();
-          ch = parseInt(m[2], 10);
-        }
+  // 3 e 4. Auditar recursos do diagrama (GRAFCET ou Ladder)
+  if (ladderIr) {
+    for (const rung of ladderIr.rungs || []) {
+      const rungLoc = `Rung ${rung.id}`;
+      const inputTokens = collectOperandsFromLadderNode(rung.expression);
+      for (const tok of inputTokens) {
+        checkToken(tok, rungLoc);
       }
-      if (qual === 'T') res = 'T';
 
-      const loc = `Etapa ${step.id} (${qual}${res}${ch})`;
-      checkToken(`${res}${ch}`, loc);
-
-      if (res === 'A') {
-        const port = Number(action.port) || ch;
-        if (targetProfile.requiresPinConfig && !channels.A.includes(port)) {
-          issues.push({
-            severity: 'error',
-            code: 'ANALOG_PORT_UNMAPPED',
-            location: loc,
-            message: `Comparador A${ch} aponta para porta analógica A${port} não mapeada em ${targetProfile.shortName}.`,
-          });
-        }
-        if (action.preset !== undefined && Number(action.preset) > targetProfile.limits.adcVref) {
-          issues.push({
-            severity: 'warning',
-            code: 'ADC_VREF_EXCEEDED',
-            location: loc,
-            message: `Preset do comparador A${ch} (${action.preset}V) excede a referência ADC de ${targetProfile.limits.adcVref}V da placa ${targetProfile.shortName}.`,
-          });
+      for (const out of rung.outputs || []) {
+        if (out.kind === 'coil') {
+          checkToken(`${out.resourceType}${out.channel}`, `${rungLoc} (${out.resourceType}${out.channel})`);
+        } else if (out.kind === 'timer') {
+          checkToken(`T${out.timerId}`, `${rungLoc} (T${out.timerId})`);
+        } else if (out.kind === 'counter') {
+          checkToken(`C${out.counterId}`, `${rungLoc} (C${out.counterId})`);
         }
       }
     }
-  }
+  } else {
+    // 3. Auditar ações das etapas
+    for (const step of steps) {
+      for (const action of step.actions || []) {
+        const qual = (action.qualifier || action.type || 'X').toUpperCase();
+        let res = (action.resourceType || 'Q').toUpperCase();
+        let ch = Number(action.channel) || 1;
+        if (action.target && !action.resourceType) {
+          const m = action.target.match(/^([a-zA-Z]+)(\d+)$/);
+          if (m) {
+            res = m[1].toUpperCase();
+            ch = parseInt(m[2], 10);
+          }
+        }
+        if (qual === 'T') res = 'T';
 
-  // 4. Auditar receptividades das transições
-  for (const trans of transitions) {
-    const raw = (trans.receptivity || '').trim();
-    if (!raw) continue;
-    const normalized = raw
-      .replace(/\s+/g, '')
-      .replace(/AND/gi, '*')
-      .replace(/&&/g, '*')
-      .replace(/OR/gi, '+')
-      .replace(/\|\|/g, '+')
-      .replace(/NOT/gi, '!')
-      .replace(/~/g, '!');
-    const tokens = normalized.match(/([a-zA-Z]+\d+)/g) || [];
-    const loc = `Transição ${trans.fromSteps.join(',')} → ${trans.toSteps.join(',')}`;
-    for (const tok of tokens) {
-      checkToken(tok, loc);
+        const loc = `Etapa ${step.id} (${qual}${res}${ch})`;
+        checkToken(`${res}${ch}`, loc);
+
+        if (res === 'A') {
+          const port = Number(action.port) || ch;
+          if (targetProfile.requiresPinConfig && !channels.A.includes(port)) {
+            issues.push({
+              severity: 'error',
+              code: 'ANALOG_PORT_UNMAPPED',
+              location: loc,
+              message: `Comparador A${ch} aponta para porta analógica A${port} não mapeada em ${targetProfile.shortName}.`,
+            });
+          }
+          if (action.preset !== undefined && Number(action.preset) > targetProfile.limits.adcVref) {
+            issues.push({
+              severity: 'warning',
+              code: 'ADC_VREF_EXCEEDED',
+              location: loc,
+              message: `Preset do comparador A${ch} (${action.preset}V) excede a referência ADC de ${targetProfile.limits.adcVref}V da placa ${targetProfile.shortName}.`,
+            });
+          }
+        }
+      }
+    }
+
+    // 4. Auditar receptividades das transições
+    for (const trans of transitions) {
+      const raw = (trans.receptivity || '').trim();
+      if (!raw) continue;
+      const normalized = raw
+        .replace(/\s+/g, '')
+        .replace(/AND/gi, '*')
+        .replace(/&&/g, '*')
+        .replace(/OR/gi, '+')
+        .replace(/\|\|/g, '+')
+        .replace(/NOT/gi, '!')
+        .replace(/~/g, '!');
+      const tokens = normalized.match(/([a-zA-Z]+\d+)/g) || [];
+      const loc = `Transição ${trans.fromSteps.join(',')} → ${trans.toSteps.join(',')}`;
+      for (const tok of tokens) {
+        checkToken(tok, loc);
+      }
     }
   }
 

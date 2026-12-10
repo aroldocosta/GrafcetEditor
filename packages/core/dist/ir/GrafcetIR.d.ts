@@ -1,3 +1,4 @@
+import { ProjectHardwareConfig } from '../platforms/PlatformProfile.js';
 export type CoilQualifier = 'X' | 'P' | 'N' | 'S' | 'R' | 'Z' | 'T';
 export type ResourceType = 'Q' | 'M' | 'T' | 'C' | 'A' | 'R' | 'I';
 export interface ActionNode {
@@ -51,6 +52,7 @@ export interface ComparatConfig {
 export type ComparerConfig = ComparatConfig;
 export interface GrafcetIR {
     name?: string;
+    hardware?: ProjectHardwareConfig;
     steps: StepNode[];
     transitions: TransitionNode[];
     timers?: TimerConfig[];

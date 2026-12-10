@@ -80,6 +80,30 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+.language-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.language-badge.lang-grafcet {
+  background: rgba(14, 165, 233, 0.18);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.language-badge.lang-ladder {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.35);
+}
+
 .top-bar-right {
   display: flex;
   align-items: center;
@@ -811,7 +835,7 @@ body.space-pressed #canvas-viewport:active {
   border-color: #bfdbfe;
 }
 
-svg {
+#canvas > svg {
   position: absolute;
   top: 0;
   left: 0;
@@ -821,12 +845,12 @@ svg {
   z-index: 2;
 }
 
-svg polyline {
+#canvas > svg polyline {
   pointer-events: stroke;
   transition: stroke 0.2s;
 }
 
-svg polyline.hover-highlight {
+#canvas > svg polyline.hover-highlight {
   stroke: dodgerblue;
 }
 

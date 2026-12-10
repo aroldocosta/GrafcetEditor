@@ -1,4 +1,4 @@
-import { GrafcetIR } from '../ir/GrafcetIR.js';
+import { ProjectIR } from '../ir/LadderIR.js';
 
 export interface GeneratedOutput {
   targetId: string;
@@ -14,5 +14,5 @@ export interface ICodeGenerator {
   readonly fileExtension: string;
   readonly mimeType: string;
 
-  generate(ir: GrafcetIR): GeneratedOutput;
+  generate(ir: ProjectIR): GeneratedOutput;
 }

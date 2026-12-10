@@ -1,9 +1,173 @@
+import { collectOperandsFromLadderNode, isLadderIR, ladderNodeToBesExpression, } from '../ir/LadderIR.js';
+import { LadderValidator } from '../validator/LadderValidator.js';
+import { PlatformRegistry } from '../platforms/PlatformProfile.js';
 export class Userver03Generator {
     targetId = 'userver03';
     name = 'userver03 (Boolean Expressions JSON)';
     fileExtension = 'cfg';
     mimeType = 'application/json';
     generate(ir) {
+        if (isLadderIR(ir)) {
+            return this.generateLadder(ir);
+        }
+        return this.generateGrafcet(ir);
+    }
+    generateLadder(ir) {
+        const profile = PlatformRegistry.get(ir.hardware?.platformId || 'userver03');
+        const validation = LadderValidator.validate(ir, profile, ir.hardware);
+        if (!validation.isValid) {
+            throw new Error(`Diagrama Ladder inválido:\n${validation.errors.join('\n')}`);
+        }
+        const lines = [];
+        const actionsMap = new Map();
+        const timersMap = new Map();
+        const countersMap = new Map();
+        const comparatsMap = new Map();
+        (ir.timers || []).forEach((t) => timersMap.set(t.id, {
+            id: t.id,
+            funct: t.funct ?? t.functionType ?? 1,
+            preset: t.preset ?? 5,
+            offset: t.offset ?? 0,
+        }));
+        (ir.counters || []).forEach((c) => countersMap.set(c.id, {
+            id: c.id,
+            funct: c.funct ?? c.functionType ?? 1,
+            preset: c.preset ?? 5,
+            offset: c.offset ?? 0,
+        }));
+        (ir.comparats || ir.comparers || []).forEach((cmp) => comparatsMap.set(cmp.id, {
+            id: cmp.id,
+            offset: cmp.offset ?? 0,
+            funct: cmp.funct ?? cmp.functionType ?? 2,
+            preset: cmp.preset ?? 2.15,
+            analogId: cmp.analogId ?? cmp.port ?? 1,
+        }));
+        const resolveCompare = (cmp) => {
+            const functMap = {
+                '<=': 1,
+                '>=': 2,
+                '==': 2,
+                '<': 3,
+                '>': 4,
+                '!=': 4,
+            };
+            const funct = functMap[cmp.operator] ?? 2;
+            const analogId = Number(cmp.analogId) || 1;
+            // Reaproveitar comparador existente idêntico ou alocar novo canal
+            for (const existing of comparatsMap.values()) {
+                if (existing.analogId === analogId && existing.funct === funct && existing.preset === cmp.value) {
+                    return `A${existing.id}`;
+                }
+            }
+            let nextId = analogId;
+            while (comparatsMap.has(nextId))
+                nextId++;
+            comparatsMap.set(nextId, {
+                id: nextId,
+                offset: 0,
+                funct,
+                preset: Number(cmp.value ?? 2.5),
+                analogId,
+            });
+            return `A${nextId}`;
+        };
+        const pushCoilExpr = (coilKey, expr) => {
+            if (!actionsMap.has(coilKey))
+                actionsMap.set(coilKey, []);
+            const list = actionsMap.get(coilKey);
+            if (!list.includes(expr))
+                list.push(expr);
+        };
+        for (const rung of ir.rungs) {
+            const expr = this.normalizeReceptivity(ladderNodeToBesExpression(rung.expression, resolveCompare)) || '1';
+            // Garantir que operandos referenciados em contatos existam nos mapas de configuração
+            for (const tok of collectOperandsFromLadderNode(rung.expression)) {
+                const m = tok.match(/^([A-Z]+)(\d+)$/);
+                if (!m)
+                    continue;
+                const prefix = m[1];
+                const ch = parseInt(m[2], 10);
+                if (prefix === 'T' && !timersMap.has(ch)) {
+                    timersMap.set(ch, { id: ch, funct: 1, preset: 5, offset: 0 });
+                }
+                else if (prefix === 'C' && !countersMap.has(ch)) {
+                    countersMap.set(ch, { id: ch, funct: 1, preset: 5, offset: 0 });
+                }
+                else if (prefix === 'A' && !comparatsMap.has(ch)) {
+                    comparatsMap.set(ch, { id: ch, offset: 0, funct: 2, preset: 2.15, analogId: ch });
+                }
+            }
+            for (const output of rung.outputs) {
+                if (output.kind === 'coil') {
+                    const prefix = output.coilType === 'SET'
+                        ? 'S'
+                        : output.coilType === 'RESET'
+                            ? 'R'
+                            : output.coilType === 'TOGGLE'
+                                ? 'Z'
+                                : 'X';
+                    const res = (output.resourceType || 'Q').toUpperCase();
+                    const ch = Number(output.channel) || 1;
+                    pushCoilExpr(`${prefix}${res}${ch}`, expr);
+                }
+                else if (output.kind === 'timer') {
+                    const tid = Number(output.timerId) || 1;
+                    timersMap.set(tid, {
+                        id: tid,
+                        funct: output.funct ?? 1,
+                        preset: output.preset ?? 5,
+                        offset: output.offset ?? 0,
+                    });
+                    pushCoilExpr(`XT${tid}`, expr);
+                }
+                else if (output.kind === 'counter') {
+                    const cid = Number(output.counterId) || 1;
+                    if (!countersMap.has(cid) || output.preset !== undefined) {
+                        countersMap.set(cid, {
+                            id: cid,
+                            funct: output.funct ?? (countersMap.get(cid)?.funct ?? 1),
+                            preset: output.preset ?? (countersMap.get(cid)?.preset ?? 5),
+                            offset: output.offset ?? (countersMap.get(cid)?.offset ?? 0),
+                        });
+                    }
+                    const prefix = output.mode === 'RESET' ? 'RC' : 'XC';
+                    pushCoilExpr(`${prefix}${cid}`, expr);
+                }
+            }
+        }
+        for (const [coilKey, exprList] of actionsMap.entries()) {
+            lines.push(`${coilKey}=${exprList.join('+')}`);
+        }
+        lines.push('SM128=1;');
+        const timers = Array.from(timersMap.values()).sort((a, b) => a.id - b.id);
+        const counters = Array.from(countersMap.values()).sort((a, b) => a.id - b.id);
+        const comparats = Array.from(comparatsMap.values()).sort((a, b) => a.id - b.id);
+        const formattedContent = this.formatInterpreterConfig({
+            lines,
+            timers,
+            counters,
+            comparats,
+        });
+        return {
+            targetId: this.targetId,
+            filename: 'code_param.cfg',
+            mimeType: this.mimeType,
+            content: formattedContent,
+            metadata: {
+                language: 'ladder',
+                totalLines: lines.length,
+                rungsCount: ir.rungs.length,
+                warnings: validation.warnings,
+                config: {
+                    lines,
+                    timers,
+                    counters,
+                    comparats,
+                },
+            },
+        };
+    }
+    generateGrafcet(ir) {
         const lines = [];
         // 0. Validar limite de 127 memórias para etapas (M128 é reservada para inicialização de boot)
         for (const step of ir.steps) {

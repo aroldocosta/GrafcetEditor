@@ -44,8 +44,13 @@ class SimulationRackManager {
 
     this.discoverIO(ir);
 
-    // Instanciar o motor com o IR compilado
-    this.engine = new window.GrafcetSimulatorEngine(ir);
+    const isLadder = ir.language === "ladder" || Array.isArray(ir.rungs);
+    if (isLadder && window.GrafcetCore?.LadderSimulatorEngine) {
+      this.engine = new window.GrafcetCore.LadderSimulatorEngine(ir);
+    } else {
+      // Instanciar o motor com o IR compilado
+      this.engine = new window.GrafcetSimulatorEngine(ir);
+    }
 
     // Renderizar os módulos de E/S
     this.renderRackModules();
@@ -106,6 +111,41 @@ class SimulationRackManager {
     this.discoveredIO.analogs.clear();
     this.discoveredIO.outputs.clear();
     this.discoveredIO.timers.clear();
+
+    // Escanear rungs se for LadderIR
+    if (Array.isArray(ir.rungs)) {
+      const scanOperand = (tok) => {
+        const m = String(tok || "").trim().toUpperCase().match(/^([IEQRATC])(\d+)$/);
+        if (!m) return;
+        const p = m[1];
+        const ch = parseInt(m[2], 10);
+        if (isNaN(ch)) return;
+        if (p === "I" || p === "E") this.discoveredIO.inputs.add(ch);
+        else if (p === "R") this.discoveredIO.remotes.add(ch);
+        else if (p === "A") this.discoveredIO.analogs.add(ch);
+        else if (p === "T") this.discoveredIO.timers.add(ch);
+        else if (p === "Q") this.discoveredIO.outputs.add(ch);
+      };
+
+      const walkNode = (node) => {
+        if (!node) return;
+        if (node.kind === "contact") scanOperand(node.operand);
+        else if (node.kind === "compare") this.discoveredIO.analogs.add(Number(node.analogId) || 1);
+        else if (node.kind === "series") (node.items || []).forEach(walkNode);
+        else if (node.kind === "parallel") (node.branches || []).forEach(walkNode);
+      };
+
+      for (const rung of ir.rungs) {
+        walkNode(rung.expression);
+        for (const out of rung.outputs || []) {
+          if (out.kind === "coil" && out.resourceType === "Q") {
+            this.discoveredIO.outputs.add(Number(out.channel) || 1);
+          } else if (out.kind === "timer") {
+            this.discoveredIO.timers.add(Number(out.timerId) || 1);
+          }
+        }
+      }
+    }
 
     // Escanear receptividades de transições para descobrir I, R e A
     if (ir.transitions) {
@@ -495,6 +535,13 @@ class SimulationRackManager {
   }
 
   updateCanvasHighlights(state) {
+    if (this.engine?.ir?.language === "ladder" || Array.isArray(this.engine?.ir?.rungs)) {
+      if (window.LadderEditor && typeof window.LadderEditor.applySimulationState === "function") {
+        window.LadderEditor.applySimulationState(state);
+      }
+      return;
+    }
+
     const canvasEl = document.getElementById("canvas");
     if (!canvasEl) return;
 
@@ -529,6 +576,10 @@ class SimulationRackManager {
   }
 
   clearCanvasHighlights() {
+    if (window.LadderEditor && typeof window.LadderEditor.clearSimulationState === "function") {
+      window.LadderEditor.clearSimulationState();
+    }
+
     const canvasEl = document.getElementById("canvas");
     if (!canvasEl) return;
 

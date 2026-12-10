@@ -11,6 +11,7 @@
 
 export interface SimulationVariableContext {
   inputs: Map<number, boolean>;          // I1, I2...
+  outputs?: Map<number, boolean>;        // Q1, Q2...
   remotes?: Map<number, boolean>;        // R1, R2... (Entradas remotas / MQTT / GUI)
   analogs: Map<number, number>;          // A1, A2...
   memories: Map<number, boolean>;        // M1, M2...
@@ -145,6 +146,8 @@ export class ExpressionEvaluator {
     switch (prefix) {
       case 'I':
         return context.inputs.get(num) ?? false;
+      case 'Q':
+        return context.outputs?.get(num) ?? false;
       case 'R':
         return context.remotes?.get(num) ?? false;
       case 'M':

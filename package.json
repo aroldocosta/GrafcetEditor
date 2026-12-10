@@ -8,6 +8,7 @@
     "dev:ui": "bun --cwd packages/ui dev",
     "dev:server": "bun --cwd packages/server dev",
     "build": "bun --cwd packages/core build && bun --cwd packages/server build",
+    "build:ui": "bun build packages/core/src/browser.ts --target=browser --format=iife --outfile=packages/ui/public/core-bundle.js",
     "test": "bun --cwd packages/core test"
   },
   "workspaces": [

@@ -1,11 +1,13 @@
 import { ICodeGenerator, GeneratedOutput } from '../generator/ICodeGenerator.js';
-import { GrafcetIR } from '../ir/GrafcetIR.js';
+import { ProjectIR } from '../ir/LadderIR.js';
 export declare class Userver03Generator implements ICodeGenerator {
     readonly targetId = "userver03";
     readonly name = "userver03 (Boolean Expressions JSON)";
     readonly fileExtension = "cfg";
     readonly mimeType = "application/json";
-    generate(ir: GrafcetIR): GeneratedOutput;
+    generate(ir: ProjectIR): GeneratedOutput;
+    private generateLadder;
+    private generateGrafcet;
     /**
      * Formata a saída no padrão do interpretador userver03
      */

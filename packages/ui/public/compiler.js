@@ -1168,9 +1168,59 @@ function showCompilationBlockedModal(audit, profile) {
 }
 
 function compile(steps) {
-  const ir = buildGrafcetIR(stepsList);
+  const activeLang = typeof getActiveProjectLanguage === 'function' ? getActiveProjectLanguage() : 'grafcet';
   const activeProfile = typeof getActivePlatformProfile === 'function' ? getActivePlatformProfile() : null;
   const activeHardware = typeof getActiveHardwareConfig === 'function' ? getActiveHardwareConfig() : null;
+
+  if (activeLang === 'ladder') {
+    const core = window.GrafcetCore;
+    if (!core || typeof buildLadderIR !== 'function') {
+      alert('Motor Ladder não carregado. Recarregue a página.');
+      return null;
+    }
+    const ir = buildLadderIR();
+    const validation = core.LadderValidator.validate(ir, activeProfile, activeHardware);
+    if (!validation.isValid) {
+      alert('Erros no diagrama Ladder:\n\n• ' + validation.errors.join('\n• '));
+      return null;
+    }
+    if (activeProfile && typeof auditPlatformCompatibility === 'function') {
+      const audit = auditPlatformCompatibility(ir, activeProfile, activeHardware);
+      if (!audit.compatible) {
+        showCompilationBlockedModal(audit, activeProfile);
+        return null;
+      }
+    }
+
+    let besOutput = null;
+    try {
+      const res = core.CodeGeneratorRegistry.generate('userver03', ir);
+      besOutput = { output: res.content, content: res.content, filename: res.filename, metadata: res.metadata };
+    } catch (err) {
+      console.warn('BES preview indisponível:', err.message);
+    }
+
+    let ardOutput = null;
+    if (activeProfile && activeProfile.supportsARD) {
+      const res = core.CodeGeneratorRegistry.generate('arduino', ir);
+      ardOutput = { output: res.content, content: res.content, filename: res.filename, metadata: res.metadata };
+    }
+
+    if (validation.warnings && validation.warnings.length > 0 && typeof showToast === 'function') {
+      showToast(validation.warnings[0], 4000);
+    }
+
+    showCompileModal({
+      besOutput,
+      ardOutput,
+      activeProfile,
+      activeHardware,
+    });
+
+    return (activeProfile && activeProfile.supportsARD && ardOutput) ? ardOutput : besOutput;
+  }
+
+  const ir = buildGrafcetIR(stepsList);
 
   if (activeProfile && typeof auditPlatformCompatibility === 'function') {
     const audit = auditPlatformCompatibility(ir, activeProfile, activeHardware);

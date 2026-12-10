@@ -1,3 +1,4 @@
+import { PlatformProfile, ProjectHardwareConfig } from '../platforms/PlatformProfile.js';
 export interface ValidationResult {
     isValid: boolean;
     normalizedExpression: string;
@@ -6,7 +7,7 @@ export interface ValidationResult {
 }
 export declare class ReceptivityValidator {
     /**
-     * Limites de Hardware das Macros do Firmware:
+     * Limites padrão (perfil uServer03):
      * DIGITAL_QTY = 8 (I1-I8 ou E1-E8)
      * RELAY_QTY = 8 (Q1-Q8)
      * REMOTE_QTY = 8 (R1-R8)
@@ -18,5 +19,6 @@ export declare class ReceptivityValidator {
      */
     static readonly HARDWARE_PATTERN: RegExp;
     static normalize(expression: string): string;
-    static validate(expression: string): ValidationResult;
+    static validateTokenForPlatform(token: string, profile: PlatformProfile, hardware?: ProjectHardwareConfig): string | null;
+    static validate(expression: string, profile?: PlatformProfile, hardware?: ProjectHardwareConfig): ValidationResult;
 }

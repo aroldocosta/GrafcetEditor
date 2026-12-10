@@ -1,12 +1,20 @@
 import { ICodeGenerator, GeneratedOutput } from '../generator/ICodeGenerator.js';
 import { GrafcetIR } from '../ir/GrafcetIR.js';
 import {
+  LadderIR,
+  ProjectIR,
+  collectOperandsFromLadderNode,
+  isLadderIR,
+  ladderNodeToCppExpression,
+} from '../ir/LadderIR.js';
+import {
   PlatformProfile,
   PlatformRegistry,
   ProjectHardwareConfig,
   auditPlatformCompatibility,
   createDefaultHardwareConfig,
 } from '../platforms/PlatformProfile.js';
+import { LadderValidator } from '../validator/LadderValidator.js';
 
 interface CollectedTimer {
   id: number;
@@ -36,7 +44,7 @@ export class ArduinoGenerator implements ICodeGenerator {
   public readonly fileExtension = 'ino';
   public readonly mimeType = 'text/x-c++src';
 
-  public generate(ir: GrafcetIR): GeneratedOutput {
+  public generate(ir: ProjectIR): GeneratedOutput {
     const requestedPlatform = ir.hardware?.platformId || 'arduino_nano';
     const profile: PlatformProfile = requestedPlatform === 'userver03'
       ? PlatformRegistry.get('arduino_nano')
@@ -51,6 +59,379 @@ export class ArduinoGenerator implements ICodeGenerator {
       const firstErr = audit.errors.map((e) => `[${e.location}] ${e.message}`).join('\n');
       throw new Error(`Projeto incompatível com ${profile.name}:\n${firstErr}`);
     }
+
+    if (isLadderIR(ir)) {
+      return this.generateLadder(ir, profile, hardware);
+    }
+    return this.generateGrafcet(ir, profile, hardware);
+  }
+
+  private resolveChannelLists(hardware: ProjectHardwareConfig) {
+    const inputChannels = Object.keys(hardware.pins.I || {})
+      .map(Number)
+      .filter((n) => Boolean(hardware.pins.I[n]))
+      .sort((a, b) => a - b);
+    const outputChannels = Object.keys(hardware.pins.Q || {})
+      .map(Number)
+      .filter((n) => Boolean(hardware.pins.Q[n]))
+      .sort((a, b) => a - b);
+    const analogChannels = Object.keys(hardware.pins.A || {})
+      .map(Number)
+      .filter((n) => Boolean(hardware.pins.A[n]))
+      .sort((a, b) => a - b);
+    return { inputChannels, outputChannels, analogChannels };
+  }
+
+  private emitHardwarePreamble(
+    out: string[],
+    profile: PlatformProfile,
+    hardware: ProjectHardwareConfig,
+    standardLabel: string,
+    inputChannels: number[],
+    outputChannels: number[],
+    analogChannels: number[]
+  ): { inputMode: 'INPUT_PULLUP' | 'INPUT'; relayActiveLow: boolean } {
+    const inputMode = hardware.inputMode || profile.defaultInputMode;
+    const relayActiveLow = hardware.relayActiveLow ?? profile.defaultRelayActiveLow;
+    const adcMax = (1 << profile.limits.adcBits) - 1;
+    const adcVref = profile.limits.adcVref.toFixed(2);
+
+    out.push('/* ============================================================================');
+    out.push(` * Código Wiring/C++ gerado automaticamente pelo GrafcetEditor (OficinaBR)`);
+    out.push(` * Plataforma Alvo : ${profile.name}`);
+    out.push(` * Arquitetura     : ${profile.architecture.toUpperCase()} (${profile.limits.adcBits}-bit ADC @ ${profile.limits.adcVref}V)`);
+    out.push(` * Padrão          : ${standardLabel}`);
+    out.push(' * ============================================================================ */');
+    out.push('');
+    out.push('#include <Arduino.h>');
+    out.push('');
+    out.push('// Configurações Gerais de Hardware');
+    out.push(`#define SCAN_INTERVAL_MS   20UL`);
+    out.push(`#define INPUT_ACTIVE_LOW   ${inputMode === 'INPUT_PULLUP' ? 'true' : 'false'}`);
+    out.push(`#define RELAY_ACTIVE_LOW   ${relayActiveLow ? 'true' : 'false'}`);
+    out.push(`#define ADC_MAX_COUNTS     ${adcMax}.0f`);
+    out.push(`#define ADC_VREF_VOLTS     ${adcVref}f`);
+    out.push('');
+
+    out.push('// Mapeamento de Entradas Digitais (I)');
+    for (const ch of inputChannels) {
+      out.push(`const uint8_t PIN_I${ch} = ${hardware.pins.I[ch]};`);
+    }
+    out.push('');
+    out.push('// Mapeamento de Saídas Digitais / Relés (Q)');
+    for (const ch of outputChannels) {
+      out.push(`const uint8_t PIN_Q${ch} = ${hardware.pins.Q[ch]};`);
+    }
+    if (analogChannels.length > 0) {
+      out.push('');
+      out.push('// Mapeamento de Entradas Analógicas (A)');
+      for (const ch of analogChannels) {
+        out.push(`const uint8_t PIN_A${ch} = ${hardware.pins.A[ch]};`);
+      }
+    }
+    out.push('');
+
+    return { inputMode, relayActiveLow };
+  }
+
+  private emitTimerStructAndUpdater(out: string[], timers: CollectedTimer[]): void {
+    if (timers.length === 0) return;
+    const maxT = Math.max(...timers.map((t) => t.id));
+    out.push('');
+    out.push('// Temporizadores (1=TON, 2=TOFF, 3=INTERMITENTE)');
+    out.push('struct GrafcetTimer {');
+    out.push('  uint8_t funct;');
+    out.push('  unsigned long presetMs;');
+    out.push('  unsigned long offsetMs;');
+    out.push('  unsigned long elapsedMs;');
+    out.push('  bool trigger;');
+    out.push('  bool done;');
+    out.push('};');
+    out.push(`bool T[${maxT + 1}] = {false};`);
+    out.push(`GrafcetTimer timerCfg[${maxT + 1}];`);
+  }
+
+  private emitReadInputsAndUpdateTimers(
+    out: string[],
+    inputChannels: number[],
+    analogChannels: number[],
+    timers: CollectedTimer[]
+  ): void {
+    out.push('void readInputs() {');
+    for (const ch of inputChannels) {
+      out.push(`  I[${ch}] = INPUT_ACTIVE_LOW ? (digitalRead(PIN_I${ch}) == LOW) : (digitalRead(PIN_I${ch}) == HIGH);`);
+    }
+    for (const ch of analogChannels) {
+      out.push(`  A_volts[${ch}] = (analogRead(PIN_A${ch}) * ADC_VREF_VOLTS) / ADC_MAX_COUNTS;`);
+    }
+    out.push('}');
+    out.push('');
+
+    if (timers.length > 0) {
+      out.push('void updateTimers(unsigned long dtMs) {');
+      for (const t of timers) {
+        out.push(`  // T${t.id}`);
+        out.push(`  {`);
+        out.push(`    GrafcetTimer &tm = timerCfg[${t.id}];`);
+        out.push('    if (tm.funct == 2) { // TOFF');
+        out.push('      if (tm.trigger) { tm.done = true; tm.elapsedMs = 0; }');
+        out.push('      else if (tm.done) {');
+        out.push('        tm.elapsedMs += dtMs;');
+        out.push('        if (tm.elapsedMs >= tm.presetMs) { tm.elapsedMs = tm.presetMs; tm.done = false; }');
+        out.push('      }');
+        out.push('    } else if (tm.funct == 3) { // INTERMITENTE');
+        out.push('      if (tm.trigger) {');
+        out.push('        unsigned long tOn = tm.presetMs > 0 ? tm.presetMs : 1000UL;');
+        out.push('        unsigned long tOff = tm.offsetMs > 0 ? tm.offsetMs : tOn;');
+        out.push('        tm.elapsedMs = (tm.elapsedMs + dtMs) % (tOn + tOff);');
+        out.push('        tm.done = (tm.elapsedMs < tOn);');
+        out.push('      } else { tm.elapsedMs = 0; tm.done = false; }');
+        out.push('    } else { // TON');
+        out.push('      if (tm.trigger) {');
+        out.push('        if (!tm.done) {');
+        out.push('          tm.elapsedMs += dtMs;');
+        out.push('          if (tm.elapsedMs >= tm.presetMs) { tm.elapsedMs = tm.presetMs; tm.done = true; }');
+        out.push('        }');
+        out.push('      } else { tm.elapsedMs = 0; tm.done = false; }');
+        out.push('    }');
+        out.push(`    T[${t.id}] = tm.done;`);
+        out.push('  }');
+      }
+      out.push('}');
+      out.push('');
+    }
+  }
+
+  private generateLadder(
+    ir: LadderIR,
+    profile: PlatformProfile,
+    hardware: ProjectHardwareConfig
+  ): GeneratedOutput {
+    const validation = LadderValidator.validate(ir, profile, hardware);
+    if (!validation.isValid) {
+      throw new Error(`Diagrama Ladder inválido para ${profile.name}:\n${validation.errors.join('\n')}`);
+    }
+
+    const timersMap = new Map<number, CollectedTimer>();
+    const countersMap = new Map<number, CollectedCounter>();
+    const usedMemoryIds = new Set<number>();
+    const usedAnalogs = new Set<number>();
+
+    (ir.timers || []).forEach((t) =>
+      timersMap.set(t.id, {
+        id: t.id,
+        funct: t.funct ?? t.functionType ?? 1,
+        presetMs: Math.max(10, Math.round((t.preset ?? 5) * 1000)),
+        offsetMs: Math.max(0, Math.round((t.offset ?? 0) * 1000)),
+      })
+    );
+    (ir.counters || []).forEach((c) =>
+      countersMap.set(c.id, {
+        id: c.id,
+        funct: c.funct ?? c.functionType ?? 1,
+        preset: c.preset ?? 5,
+        offset: c.offset ?? 0,
+      })
+    );
+
+    let toggleCount = 0;
+    for (const rung of ir.rungs) {
+      for (const tok of collectOperandsFromLadderNode(rung.expression)) {
+        const m = tok.match(/^([A-Z]+)(\d+)$/);
+        if (!m) continue;
+        const p = m[1];
+        const ch = parseInt(m[2], 10);
+        if (p === 'M' || p === 'X') usedMemoryIds.add(ch);
+        if (p === 'T' && !timersMap.has(ch)) {
+          timersMap.set(ch, { id: ch, funct: 1, presetMs: 5000, offsetMs: 0 });
+        }
+        if (p === 'C' && !countersMap.has(ch)) {
+          countersMap.set(ch, { id: ch, funct: 1, preset: 5, offset: 0 });
+        }
+        if (p === 'A') usedAnalogs.add(ch);
+      }
+      for (const output of rung.outputs) {
+        if (output.kind === 'coil') {
+          if (output.resourceType === 'M') usedMemoryIds.add(output.channel);
+          if (output.coilType === 'TOGGLE') toggleCount++;
+        } else if (output.kind === 'timer') {
+          timersMap.set(output.timerId, {
+            id: output.timerId,
+            funct: output.funct ?? 1,
+            presetMs: Math.max(10, Math.round((output.preset ?? 5) * 1000)),
+            offsetMs: Math.max(0, Math.round((output.offset ?? 0) * 1000)),
+          });
+        } else if (output.kind === 'counter') {
+          if (!countersMap.has(output.counterId) || output.preset !== undefined) {
+            countersMap.set(output.counterId, {
+              id: output.counterId,
+              funct: output.funct ?? (countersMap.get(output.counterId)?.funct ?? 1),
+              preset: output.preset ?? (countersMap.get(output.counterId)?.preset ?? 5),
+              offset: output.offset ?? (countersMap.get(output.counterId)?.offset ?? 0),
+            });
+          }
+        }
+      }
+    }
+
+    const { inputChannels, outputChannels, analogChannels } = this.resolveChannelLists(hardware);
+    const maxMem = Math.max(1, ...Array.from(usedMemoryIds));
+    const maxI = Math.max(1, ...inputChannels, 1);
+    const maxQ = Math.max(1, ...outputChannels, 1);
+    const maxA = Math.max(1, ...analogChannels, ...Array.from(usedAnalogs), 1);
+    const timers = Array.from(timersMap.values()).sort((a, b) => a.id - b.id);
+    const counters = Array.from(countersMap.values()).sort((a, b) => a.id - b.id);
+
+    const out: string[] = [];
+    const { inputMode } = this.emitHardwarePreamble(
+      out,
+      profile,
+      hardware,
+      'IEC 61131-3 Ladder (Ciclo de varredura não-bloqueante via millis())',
+      inputChannels,
+      outputChannels,
+      analogChannels
+    );
+
+    out.push(`// Variáveis Ladder (1-indexado)`);
+    out.push(`bool M[${maxMem + 1}] = {false};`);
+    out.push(`bool I[${maxI + 1}] = {false};`);
+    out.push(`bool Q[${maxQ + 1}] = {false};`);
+    if (analogChannels.length > 0 || usedAnalogs.size > 0) {
+      out.push(`float A_volts[${maxA + 1}] = {0.0f};`);
+    }
+    if (toggleCount > 0) {
+      out.push(`bool prevToggleOut[${toggleCount}] = {false};`);
+    }
+
+    this.emitTimerStructAndUpdater(out, timers);
+
+    if (counters.length > 0) {
+      const maxC = Math.max(...counters.map((c) => c.id));
+      out.push('');
+      out.push('// Contadores (detecção por borda de subida)');
+      out.push('struct GrafcetCounter {');
+      out.push('  uint8_t funct;');
+      out.push('  long preset;');
+      out.push('  long offset;');
+      out.push('  long count;');
+      out.push('  bool prevTrigger;');
+      out.push('  bool done;');
+      out.push('};');
+      out.push(`bool C[${maxC + 1}] = {false};`);
+      out.push(`GrafcetCounter counterCfg[${maxC + 1}];`);
+    }
+
+    out.push('');
+    out.push('unsigned long lastScanMs = 0;');
+    out.push('');
+
+    this.emitReadInputsAndUpdateTimers(out, inputChannels, analogChannels, timers);
+
+    out.push('void executeLadderRungs() {');
+    let toggleIdx = 0;
+    for (const rung of ir.rungs) {
+      const condCpp = ladderNodeToCppExpression(rung.expression);
+      const commentSuffix = rung.comment ? ` - ${rung.comment}` : '';
+      out.push(`  // Rung ${rung.id}${commentSuffix}`);
+      out.push(`  bool rung_${rung.id} = (${condCpp});`);
+      for (const output of rung.outputs) {
+        if (output.kind === 'coil') {
+          const arr = `${output.resourceType}[${output.channel}]`;
+          if (output.coilType === 'SET') {
+            out.push(`  if (rung_${rung.id}) ${arr} = true;`);
+          } else if (output.coilType === 'RESET') {
+            out.push(`  if (rung_${rung.id}) ${arr} = false;`);
+          } else if (output.coilType === 'TOGGLE') {
+            out.push(`  if (rung_${rung.id} && !prevToggleOut[${toggleIdx}]) ${arr} = !${arr};`);
+            out.push(`  prevToggleOut[${toggleIdx}] = rung_${rung.id};`);
+            toggleIdx++;
+          } else {
+            out.push(`  ${arr} = rung_${rung.id};`);
+          }
+        } else if (output.kind === 'timer') {
+          out.push(`  timerCfg[${output.timerId}].trigger = rung_${rung.id};`);
+        } else if (output.kind === 'counter') {
+          if (output.mode === 'RESET') {
+            out.push(`  if (rung_${rung.id}) { counterCfg[${output.counterId}].count = 0; counterCfg[${output.counterId}].done = false; C[${output.counterId}] = false; }`);
+          } else {
+            out.push(`  if (rung_${rung.id} && !counterCfg[${output.counterId}].prevTrigger) {`);
+            out.push(`    counterCfg[${output.counterId}].count++;`);
+            out.push(`    counterCfg[${output.counterId}].done = (counterCfg[${output.counterId}].count >= counterCfg[${output.counterId}].preset);`);
+            out.push(`  }`);
+            out.push(`  counterCfg[${output.counterId}].prevTrigger = rung_${rung.id};`);
+            out.push(`  C[${output.counterId}] = counterCfg[${output.counterId}].done;`);
+          }
+        }
+      }
+      out.push('');
+    }
+    out.push('}');
+    out.push('');
+
+    out.push('void writeOutputs() {');
+    for (const ch of outputChannels) {
+      out.push(`  digitalWrite(PIN_Q${ch}, (RELAY_ACTIVE_LOW ? !Q[${ch}] : Q[${ch}]) ? HIGH : LOW);`);
+    }
+    out.push('}');
+    out.push('');
+
+    out.push('void setup() {');
+    for (const ch of inputChannels) {
+      const pinId = hardware.pins.I[ch];
+      const pinDesc = profile.pins.find((p) => p.id === pinId);
+      const canPullup = pinDesc ? pinDesc.pullupSupported !== false : true;
+      out.push(`  pinMode(PIN_I${ch}, ${inputMode === 'INPUT_PULLUP' && canPullup ? 'INPUT_PULLUP' : 'INPUT'});`);
+    }
+    for (const ch of outputChannels) {
+      out.push(`  pinMode(PIN_Q${ch}, OUTPUT);`);
+      out.push(`  digitalWrite(PIN_Q${ch}, RELAY_ACTIVE_LOW ? HIGH : LOW);`);
+    }
+    for (const t of timers) {
+      out.push(`  timerCfg[${t.id}] = {${t.funct}, ${t.presetMs}UL, ${t.offsetMs}UL, 0UL, false, false};`);
+    }
+    for (const c of counters) {
+      out.push(`  counterCfg[${c.id}] = {${c.funct}, ${c.preset}L, ${c.offset}L, 0L, false, false};`);
+    }
+    out.push('  lastScanMs = millis();');
+    out.push('}');
+    out.push('');
+
+    out.push('void loop() {');
+    out.push('  unsigned long now = millis();');
+    out.push('  unsigned long dtMs = now - lastScanMs;');
+    out.push('  if (dtMs >= SCAN_INTERVAL_MS) {');
+    out.push('    lastScanMs = now;');
+    out.push('    readInputs();');
+    if (timers.length > 0) out.push('    updateTimers(dtMs);');
+    out.push('    executeLadderRungs();');
+    out.push('    writeOutputs();');
+    out.push('  }');
+    out.push('#if defined(ESP8266) || defined(ESP32)');
+    out.push('  yield();');
+    out.push('#endif');
+    out.push('}');
+
+    return {
+      targetId: this.targetId,
+      filename: `ladder_${profile.id}.ino`,
+      mimeType: this.mimeType,
+      content: out.join('\n'),
+      metadata: {
+        language: 'ladder',
+        platformId: profile.id,
+        platformName: profile.name,
+        rungsCount: ir.rungs.length,
+        warnings: validation.warnings,
+      },
+    };
+  }
+
+  private generateGrafcet(
+    ir: GrafcetIR,
+    profile: PlatformProfile,
+    hardware: ProjectHardwareConfig
+  ): GeneratedOutput {
 
     // 1. Coletar recursos utilizados no diagrama
     const timersMap = new Map<number, CollectedTimer>();
