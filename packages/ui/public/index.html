@@ -6,8 +6,8 @@
   <title>GRAFCET & Ladder Editor</title>
   <link rel="stylesheet" href="modal.css?v=24">
   <link rel="stylesheet" href="style.css?v=26" />
-  <link rel="stylesheet" href="ladder.css?v=27" />
-  <link rel="stylesheet" href="simulation-rack.css?v=24" />
+  <link rel="stylesheet" href="ladder.css?v=28" />
+  <link rel="stylesheet" href="simulation-rack.css?v=28" />
 </head>
 
 <body>
@@ -233,6 +233,7 @@
           <span class="ladder-hint">💡 Clique em um contato/bobina para selecionar ou duplo-clique para editar o endereço. Use <strong>Ramo Paralelo</strong> para criar selo (OR).</span>
         </div>
         <div class="ladder-toolbar-actions">
+          <button type="button" class="ld-strip-btn" id="ld-btn-edit-selected" style="background:#2563eb;" disabled title="Editar elemento selecionado (ou dê duplo-clique no elemento)">✏️ Editar Selecionado</button>
           <button type="button" class="ld-strip-btn" id="ld-btn-add-rung">+ Adicionar Rung</button>
         </div>
       </div>
@@ -294,9 +295,9 @@
   <script src="action.js?v=24"></script>
   <script src="platforms.js?v=24"></script>
   <script src="compiler.js?v=24"></script>
-  <script src="ladder-editor.js?v=26"></script>
+  <script src="ladder-editor.js?v=28"></script>
   <script src="simulation-engine.js?v=24"></script>
-  <script src="simulation-rack.js?v=24"></script>
+  <script src="simulation-rack.js?v=27"></script>
   <script src="script.js?v=24"></script>
 </body>
 

@@ -537,6 +537,8 @@
         deleteNodeById(rungIndex, nodeId);
       });
     } else if (node.kind === 'compare') {
+      const activeProfile = typeof root.getActivePlatformProfile === 'function' ? root.getActivePlatformProfile() : null;
+      const maxV = activeProfile?.limits?.adcVref ?? 5.0;
       modal.innerHTML = `
         <h2>Editar Comparador Analógico (Rung ${rung.id})</h2>
         <div class="ld-edit-form-row">
@@ -553,8 +555,8 @@
           </select>
         </div>
         <div class="ld-edit-form-row">
-          <label>Tensão de Referência (V)</label>
-          <input type="number" step="0.05" id="ld-cmp-val" value="${node.value ?? 2.5}" />
+          <label>Tensão de Referência (V) — Faixa da placa: 0 a ${maxV}V</label>
+          <input type="number" step="0.05" min="0" max="${maxV}" id="ld-cmp-val" value="${node.value ?? 2.5}" />
         </div>
         <div class="modal-buttons" style="display:flex; justify-content:space-between; margin-top:14px;">
           <button type="button" id="ld-delete-btn" class="modal-btn" style="background:#dc2626; color:#fff;">Remover</button>
@@ -566,9 +568,10 @@
       `;
 
       modal.querySelector('#ld-save-btn').addEventListener('click', () => {
+        const parsedVal = parseFloat(modal.querySelector('#ld-cmp-val').value);
         node.analogId = Math.max(1, parseInt(modal.querySelector('#ld-cmp-ch').value, 10) || 1);
         node.operator = modal.querySelector('#ld-cmp-op').value || '>=';
-        node.value = parseFloat(modal.querySelector('#ld-cmp-val').value) || 0;
+        node.value = Number.isNaN(parsedVal) ? 0 : parsedVal;
         overlay.remove();
         render();
         notifyChange();
@@ -865,11 +868,17 @@
     box.addEventListener('click', (e) => {
       e.stopPropagation();
       state.selected = { rungIndex, kind: 'node', itemId: node.id };
-      render();
+      updateSelectionVisuals();
     });
 
     box.addEventListener('dblclick', (e) => {
       e.stopPropagation();
+      if (root.isSimulationActive) {
+        if (typeof root.showToast === 'function') {
+          root.showToast('Pare a simulação para editar este elemento.', 2500);
+        }
+        return;
+      }
       openEditNodeModal(rungIndex, node.id);
     });
 
@@ -896,6 +905,8 @@
 
     const box = document.createElement('div');
     box.className = `ld-node-box${isSel ? ' ld-selected' : ''}${energized ? ' ld-energized' : ''}`;
+    box.dataset.outputId = output.id;
+    box.dataset.rungIndex = String(rungIndex);
 
     if (output.kind === 'coil') {
       box.title = `Bobina ${output.coilType} ${output.resourceType}${output.channel} (duplo-clique para editar)`;
@@ -934,15 +945,42 @@
     box.addEventListener('click', (e) => {
       e.stopPropagation();
       state.selected = { rungIndex, kind: 'output', itemId: output.id };
-      render();
+      updateSelectionVisuals();
     });
 
     box.addEventListener('dblclick', (e) => {
       e.stopPropagation();
+      if (root.isSimulationActive) {
+        if (typeof root.showToast === 'function') {
+          root.showToast('Pare a simulação para editar esta saída.', 2500);
+        }
+        return;
+      }
       openEditOutputModal(rungIndex, output.id);
     });
 
     return box;
+  }
+
+  function updateSelectionVisuals() {
+    const container = document.getElementById('ladder-rungs-container');
+    if (container) {
+      container.querySelectorAll('.ladder-rung-card').forEach((card) => {
+        const idx = parseInt(card.dataset.rungIndex || '-1', 10);
+        card.classList.toggle('ld-rung-selected', idx === state.selected.rungIndex);
+      });
+      container.querySelectorAll('.ld-node-box').forEach((box) => {
+        const isNodeMatch =
+          state.selected.kind === 'node' && box.dataset.nodeId === state.selected.itemId;
+        const isOutMatch =
+          state.selected.kind === 'output' && box.dataset.outputId === state.selected.itemId;
+        box.classList.toggle('ld-selected', Boolean(isNodeMatch || isOutMatch));
+      });
+    }
+    const editBtn = document.getElementById('ld-btn-edit-selected');
+    if (editBtn) {
+      editBtn.disabled = !state.selected.itemId || Boolean(root.isSimulationActive);
+    }
   }
 
   function render() {
@@ -956,6 +994,7 @@
 
       const card = document.createElement('div');
       card.className = `ladder-rung-card${isRungSelected ? ' ld-rung-selected' : ''}`;
+      card.dataset.rungIndex = String(idx);
 
       // Header
       const header = document.createElement('div');
@@ -1106,7 +1145,7 @@
 
       card.addEventListener('click', () => {
         state.selected = { rungIndex: idx, kind: 'rung', itemId: null };
-        render();
+        updateSelectionVisuals();
       });
 
       card.addEventListener('dragover', (e) => {
@@ -1127,6 +1166,7 @@
 
       container.appendChild(card);
     });
+    updateSelectionVisuals();
   }
 
   function init() {
@@ -1149,6 +1189,20 @@
 
     document.getElementById('btn-ladder-add-rung')?.addEventListener('click', addRung);
     document.getElementById('ld-btn-add-rung')?.addEventListener('click', addRung);
+    document.getElementById('ld-btn-edit-selected')?.addEventListener('click', () => {
+      if (root.isSimulationActive) {
+        if (typeof root.showToast === 'function') {
+          root.showToast('Pare a simulação para editar este elemento.', 2500);
+        }
+        return;
+      }
+      if (!state.selected.itemId) return;
+      if (state.selected.kind === 'node') {
+        openEditNodeModal(state.selected.rungIndex, state.selected.itemId);
+      } else if (state.selected.kind === 'output') {
+        openEditOutputModal(state.selected.rungIndex, state.selected.itemId);
+      }
+    });
 
     window.addEventListener('keydown', (e) => {
       if (typeof root.getActiveProjectLanguage === 'function' && root.getActiveProjectLanguage() !== 'ladder') {

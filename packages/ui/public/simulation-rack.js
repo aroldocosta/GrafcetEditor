@@ -239,16 +239,20 @@ class SimulationRackManager {
 
         const btn = item.querySelector(`#btn-input-${ch}`);
         const chk = item.querySelector(`#chk-input-${ch}`);
+        let isPressed = false;
 
         // Eventos de Botoeira Momentânea (Pushbutton)
         const press = (e) => {
           e.preventDefault();
+          isPressed = true;
           btn.classList.add("pressed");
           if (!chk.checked) this.engine?.setDigitalInput(ch, true);
         };
 
         const release = (e) => {
+          if (!isPressed) return;
           e.preventDefault();
+          isPressed = false;
           btn.classList.remove("pressed");
           if (!chk.checked) this.engine?.setDigitalInput(ch, false);
         };
@@ -463,6 +467,18 @@ class SimulationRackManager {
       if (led) led.classList.toggle("on", isEnergized);
       if (relay) relay.classList.toggle("energized", isEnergized);
     });
+
+    // 1.0. Atualizar Entradas Digitais (I)
+    if (state.inputs) {
+      this.discoveredIO.inputs.forEach(ch => {
+        const isInputActive = Boolean(state.inputs[ch]);
+        const btn = document.getElementById(`btn-input-${ch}`);
+        if (btn) {
+          btn.classList.toggle("active-input", isInputActive);
+          btn.closest(".pushbutton-wrapper")?.classList.toggle("active-input", isInputActive);
+        }
+      });
+    }
 
     // 1.1. Atualizar Entradas Remotas (R)
     if (state.remotes) {

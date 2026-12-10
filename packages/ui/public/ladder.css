@@ -110,6 +110,12 @@
   color: #475569;
 }
 
+.ladder-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .ld-strip-btn {
   padding: 6px 12px;
   background: #0f766e;
@@ -121,8 +127,13 @@
   cursor: pointer;
 }
 
-.ld-strip-btn:hover {
-  background: #0d9488;
+.ld-strip-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.ld-strip-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 #ladder-rungs-container {
