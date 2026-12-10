@@ -892,3 +892,71 @@ button {
   box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.2);
   max-width: 200px;
 }
+
+/* ==========================================================================
+   Badge de Plataforma na Barra Superior e Banner de Pendências (B2)
+   ========================================================================== */
+.platform-badge-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.platform-badge-btn:hover {
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.platform-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.platform-issues-banner {
+  background: #fef2f2;
+  color: #991b1b;
+  border-bottom: 1px solid #fecaca;
+  padding: 6px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  z-index: 900;
+}
+
+.platform-issues-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.platform-issues-actions button {
+  background: #b91c1c;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.platform-issues-actions button:hover {
+  background: #991b1b;
+}

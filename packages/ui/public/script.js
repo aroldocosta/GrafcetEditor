@@ -114,8 +114,10 @@ function handleCanvasDrop(e) {
 
   if (type === "start_step" || type === "active_step") {
     const realStepsCount = stepsList.filter(s => s.type === "start_step" || s.type === "active_step").length;
-    if (realStepsCount >= 127) {
-      alert("Limite de 127 memórias para etapas atingido! A memória M128 é reservada para a inicialização direta do sistema.");
+    const activeProfile = typeof getActivePlatformProfile === "function" ? getActivePlatformProfile() : null;
+    const maxSteps = activeProfile ? activeProfile.limits.maxSteps : 127;
+    if (realStepsCount >= maxSteps) {
+      alert(`Limite de ${maxSteps} etapas atingido para a plataforma ${activeProfile ? activeProfile.shortName : 'uServer03'}.`);
       return;
     }
   }
@@ -713,6 +715,7 @@ function attachRemoveListener(box) {
     renumberBoxes();
     printSteps();
     debouncedSaveDiagram();
+    if (typeof updatePlatformToolbarUI === "function") updatePlatformToolbarUI();
   });
 }
 
@@ -1010,7 +1013,8 @@ function validateReceptivityJS(expr) {
     .replace(/NOT/gi, '!')
     .replace(/~/g, '!');
 
-  const hwPattern = /^(I[1-8]|E[1-8]|Q[1-8]|R[1-8]|M([1-9]|[1-9][0-9]|1[0-1][0-9]|12[0-8])|X([1-9]|[1-9][0-9]|1[0-1][0-9]|12[0-8])|T([1-9]|1[0-6])|C[1-8]|A[1-8]|1|0)$/i;
+  const activeProfile = typeof getActivePlatformProfile === "function" ? getActivePlatformProfile() : null;
+  const activeHardware = typeof getActiveHardwareConfig === "function" ? getActiveHardwareConfig() : null;
 
   const rawTokens = normalized.match(/([a-zA-Z]+\d+|\d+|[+*!()])/g) || [];
   const fullReconstructed = rawTokens.join('');
@@ -1022,8 +1026,14 @@ function validateReceptivityJS(expr) {
 
   for (const tok of rawTokens) {
     if (!/^[+*!()]$/.test(tok)) {
-      if (!hwPattern.test(tok)) {
-        errors.push(`Identificador '${tok}' fora dos limites de hardware (I1-I8, Q1-Q8, R1-R8, M1-M128, T1-T16, C1-C8, A1-A8, 1, 0).`);
+      if (typeof validateTokenForPlatform === "function" && activeProfile) {
+        const tokErr = validateTokenForPlatform(tok, activeProfile, activeHardware);
+        if (tokErr) errors.push(tokErr);
+      } else {
+        const hwPattern = /^(I[1-8]|E[1-8]|Q[1-8]|R[1-8]|M([1-9]|[1-9][0-9]|1[0-1][0-9]|12[0-8])|X([1-9]|[1-9][0-9]|1[0-1][0-9]|12[0-8])|T([1-9]|1[0-6])|C[1-8]|A[1-8]|1|0)$/i;
+        if (!hwPattern.test(tok)) {
+          errors.push(`Identificador '${tok}' fora dos limites de hardware.`);
+        }
       }
     }
   }
@@ -1058,22 +1068,44 @@ function showReceptivityModal(transition, transitionBar) {
   modal.style.minWidth = "640px";
   modal.style.maxWidth = "680px";
 
-  // Função helper para criar o grupo de 4 chips + dropdown "Outros..."
-  const makeResourceGroup = (title, prefix, maxQty) => {
-    const visibleChips = [1, 2, 3, 4]
-      .filter(n => n <= maxQty)
+  const activeProfile = typeof getActivePlatformProfile === "function" ? getActivePlatformProfile() : null;
+  const activeHardware = typeof getActiveHardwareConfig === "function" ? getActiveHardwareConfig() : null;
+  const channels = (typeof getEffectiveChannels === "function" && activeProfile)
+    ? getEffectiveChannels(activeProfile, activeHardware)
+    : {
+        I: [1, 2, 3, 4, 5, 6, 7, 8],
+        Q: [1, 2, 3, 4, 5, 6, 7, 8],
+        R: [1, 2, 3, 4, 5, 6, 7, 8],
+        T: Array.from({ length: 16 }, (_, i) => i + 1),
+        C: [1, 2, 3, 4, 5, 6, 7, 8],
+        M: Array.from({ length: 64 }, (_, i) => i + 1),
+        A: [1, 2, 3, 4, 5, 6, 7, 8],
+      };
+
+  // Função helper para criar grupo dinâmico de chips + dropdown
+  const makeResourceGroup = (title, prefix, chList, emptyMsg = 'Nenhum canal mapeado') => {
+    const list = chList || [];
+    if (list.length === 0) {
+      return `
+        <div class="chip-group-box">
+          <div class="chip-group-label">${title}</div>
+          <div class="chip-row" style="font-size:0.75rem; color:#94a3b8;">${emptyMsg}</div>
+        </div>
+      `;
+    }
+
+    const visible = list.slice(0, 4);
+    const rest = list.slice(4);
+    const visibleChips = visible
       .map(n => `<button type="button" class="chip-btn" data-val="${prefix}${n}">${prefix}${n}</button>`)
       .join('');
 
     let selectHTML = '';
-    if (maxQty > 4) {
-      const options = [];
-      for (let i = 5; i <= maxQty; i++) {
-        options.push(`<option value="${prefix}${i}">${prefix}${i}</option>`);
-      }
+    if (rest.length > 0) {
+      const options = rest.map(n => `<option value="${prefix}${n}">${prefix}${n}</option>`);
       selectHTML = `
         <select class="chip-select" data-prefix="${prefix}">
-          <option value="" selected disabled>(${prefix}5..${prefix}${maxQty})</option>
+          <option value="" selected disabled>(${prefix}${rest[0]}..${prefix}${rest[rest.length - 1]})</option>
           ${options.join('')}
         </select>
       `;
@@ -1099,13 +1131,26 @@ function showReceptivityModal(transition, transitionBar) {
     </div>
   `;
 
-  const iGroupHTML = makeResourceGroup("Entradas Digitais (I)", "I", 8);
-  const qGroupHTML = makeResourceGroup("Relés / Saídas (Q)", "Q", 8);
-  const rGroupHTML = makeResourceGroup("Remotas (R)", "R", 8);
-  const tGroupHTML = makeResourceGroup("Temporizadores (T)", "T", 16);
-  const cGroupHTML = makeResourceGroup("Contadores (C)", "C", 8);
-  const mGroupHTML = makeResourceGroup("Memórias (M)", "M", 64);
-  const aGroupHTML = makeResourceGroup("Comparadores (A)", "A", 8);
+  const iGroupHTML = makeResourceGroup("Entradas Digitais (I)", "I", channels.I, "Mapeie pinos I na plataforma");
+  const qGroupHTML = makeResourceGroup("Relés / Saídas (Q)", "Q", channels.Q, "Mapeie pinos Q na plataforma");
+  const rGroupHTML = channels.R.length > 0
+    ? makeResourceGroup("Remotas MQTT (R)", "R", channels.R)
+    : `
+      <div class="chip-group-box chip-group-locked">
+        <div class="chip-group-label" style="display:flex; justify-content:space-between; align-items:center;">
+          <span>Remotas MQTT (R)</span>
+          <span class="badge-u3-exclusive">Exclusivo uServer03</span>
+        </div>
+        <div class="chip-row" style="justify-content:space-between; font-size:0.74rem; color:#64748b;">
+          <span>Wi-Fi/MQTT nativo no uServer03</span>
+          <button type="button" id="btn-rec-u3-info" class="link-u3-btn">Saiba mais</button>
+        </div>
+      </div>
+    `;
+  const tGroupHTML = makeResourceGroup("Temporizadores (T)", "T", channels.T);
+  const cGroupHTML = makeResourceGroup("Contadores (C)", "C", channels.C);
+  const mGroupHTML = makeResourceGroup("Memórias (M)", "M", (channels.M || []).slice(0, 64));
+  const aGroupHTML = makeResourceGroup("Comparadores (A)", "A", channels.A, "Sem entrada analógica mapeada");
 
   modal.innerHTML = `
     <h2 style="font-size:1.1rem; margin-bottom:10px;">Editar Receptividade da Transição ${transition.id || ''}</h2>
@@ -1202,6 +1247,10 @@ function showReceptivityModal(transition, transitionBar) {
     });
   });
 
+  modal.querySelector("#btn-rec-u3-info")?.addEventListener("click", () => {
+    if (typeof showOficinaBrModal === "function") showOficinaBrModal();
+  });
+
   saveBtn.addEventListener("click", () => {
     const res = validateReceptivityJS(input.value);
     if (!res.isValid) return;
@@ -1217,6 +1266,7 @@ function showReceptivityModal(transition, transitionBar) {
     document.body.removeChild(overlay);
     console.log(`Receptividade da transição ${transition.id} salva: "${value}"`);
     debouncedSaveDiagram();
+    if (typeof updatePlatformToolbarUI === "function") updatePlatformToolbarUI();
   });
 
   modal.querySelector("#cancel-receptivity").addEventListener("click", () => {
@@ -1252,6 +1302,18 @@ function showActionsModal(step) {
 
   const actionsContainer = modal.querySelector("#actions-container");
 
+  const activeProfile = typeof getActivePlatformProfile === "function" ? getActivePlatformProfile() : null;
+  const activeHardware = typeof getActiveHardwareConfig === "function" ? getActiveHardwareConfig() : null;
+  const effectiveCh = (typeof getEffectiveChannels === "function" && activeProfile)
+    ? getEffectiveChannels(activeProfile, activeHardware)
+    : { Q: [1,2,3,4,5,6,7,8], M: [1,2,3,4,5,6,7,8], T: [1,2,3,4,5,6,7,8], C: [1,2,3,4,5,6,7,8], A: [1,2,3,4,5,6,7,8] };
+
+  function getChannelListForResource(resType) {
+    const key = String(resType || 'Q').toUpperCase();
+    const list = effectiveCh[key];
+    return Array.isArray(list) ? list : [1, 2, 3, 4, 5, 6, 7, 8];
+  }
+
   function createActionFields(action = {}) {
     const div = document.createElement("div");
     div.className = "action-fields";
@@ -1277,9 +1339,14 @@ function showActionsModal(step) {
       }
     }
 
-    const channelOptions = [1, 2, 3, 4, 5, 6, 7, 8]
-      .map(n => `<option value="${n}" ${channel === n ? 'selected' : ''}>${n}</option>`)
-      .join('');
+    const buildChannelOptions = (res, selectedCh) => {
+      const list = getChannelListForResource(res);
+      if (list.length === 0) return `<option value="">--</option>`;
+      const opts = list.includes(selectedCh) ? list : [...list];
+      return opts.map(n => `<option value="${n}" ${selectedCh === n ? 'selected' : ''}>${n}</option>`).join('');
+    };
+
+    const channelOptions = buildChannelOptions(resourceType, channel);
 
     div.innerHTML = `
       <!-- 1. Qualificador: Normal(X), Set(S), Reset(R), Toggle(Z), Timed(T) -->
@@ -1347,8 +1414,20 @@ function showActionsModal(step) {
       }
     }
 
+    function refreshChannelDropdown() {
+      const prevVal = parseInt(cSelect.value, 10) || 1;
+      const list = getChannelListForResource(rSelect.value);
+      const nextSelected = list.includes(prevVal) ? prevVal : (list[0] || '');
+      cSelect.innerHTML = list.length > 0
+        ? list.map(n => `<option value="${n}" ${nextSelected === n ? 'selected' : ''}>${n}</option>`).join('')
+        : `<option value="">--</option>`;
+    }
+
     qSelect.addEventListener("change", updatePreview);
-    rSelect.addEventListener("change", updatePreview);
+    rSelect.addEventListener("change", () => {
+      refreshChannelDropdown();
+      updatePreview();
+    });
     cSelect.addEventListener("change", updatePreview);
 
     btnParam.addEventListener("click", () => {
@@ -1414,6 +1493,7 @@ function showActionsModal(step) {
     document.body.removeChild(overlay);
     console.log(`Step ${step.id} - ${newActions.length} ações salvas:`, newActions);
     debouncedSaveDiagram();
+    if (typeof updatePlatformToolbarUI === "function") updatePlatformToolbarUI();
   });
 
   modal.querySelector("#cancel-actions").addEventListener("click", () => {
@@ -1542,8 +1622,9 @@ setInterval(updateStepsView, 100);
 function saveDiagramToStorage() {
   try {
     const data = {
-      version: 1,
+      version: 2,
       timestamp: Date.now(),
+      hardware: typeof getActiveHardwareConfig === "function" ? getActiveHardwareConfig() : undefined,
       counters: {
         boxCounter,
         transitionCounter
@@ -1621,6 +1702,13 @@ function restoreDiagram(data) {
   if (!data || !Array.isArray(data.steps)) return false;
 
   clearCanvasDOM();
+
+  if (typeof setActiveHardwareConfig === "function") {
+    const hwToApply = data.hardware
+      ? data.hardware
+      : (typeof createDefaultHardwareConfig === "function" ? createDefaultHardwareConfig("userver03") : null);
+    if (hwToApply) setActiveHardwareConfig(hwToApply);
+  }
 
   boxCounter = data.counters?.boxCounter || 0;
   transitionCounter = data.counters?.transitionCounter || 0;
@@ -1788,6 +1876,7 @@ function restoreDiagram(data) {
   }
 
   updateStepsView();
+  if (typeof updatePlatformToolbarUI === "function") updatePlatformToolbarUI();
   return true;
 }
 
@@ -1843,7 +1932,12 @@ function newDiagram() {
   currentFileHandle = null;
   currentFileName = null;
   updateProjectNameUI("Sem título");
-  showToast("Novo diagrama iniciado.");
+  if (typeof updatePlatformToolbarUI === "function") updatePlatformToolbarUI();
+  if (typeof showPlatformModal === "function") {
+    showPlatformModal({ mode: "new" });
+  } else {
+    showToast("Novo diagrama iniciado.");
+  }
   console.log("Novo diagrama em branco iniciado.");
 }
 
@@ -1987,6 +2081,12 @@ setTimeout(() => {
   centerCanvasViewport();
   if (window.simulationRack) {
     window.simulationRack.init();
+  }
+  if (typeof updatePlatformToolbarUI === "function") {
+    updatePlatformToolbarUI();
+  }
+  if (!loaded && typeof showPlatformModal === "function") {
+    showPlatformModal({ mode: "initial" });
   }
 }, 100);
 

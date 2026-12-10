@@ -295,12 +295,17 @@ class SimulationRackManager {
     // 3. Módulo: Entradas Analógicas (Sliders & Displays)
     const sortedAnalogs = Array.from(this.discoveredIO.analogs).sort((a, b) => a - b);
     if (sortedAnalogs.length > 0) {
+      const profile = typeof getActivePlatformProfile === "function" ? getActivePlatformProfile() : null;
+      const adcVref = profile ? profile.limits.adcVref : 3.3;
+      const adcBits = profile ? profile.limits.adcBits : 10;
+      const adcMax = (1 << adcBits) - 1;
+
       const analogModule = document.createElement("div");
       analogModule.className = "rack-module";
       analogModule.innerHTML = `
         <div class="module-title">
           <span>Entradas Analógicas (A)</span>
-          <span style="font-size: 9px; color: #64748b;">0 a 1023 pts</span>
+          <span style="font-size: 9px; color: #64748b;">0 a ${adcVref}V (${adcMax} pts)</span>
         </div>
         <div class="module-grid" id="rack-analogs-grid" style="flex-direction: column;"></div>
       `;
@@ -313,9 +318,9 @@ class SimulationRackManager {
         item.innerHTML = `
           <div class="analog-header">
             <span>Canal A${ch}</span>
-            <span class="analog-value-badge" id="val-analog-${ch}">0</span>
+            <span class="analog-value-badge" id="val-analog-${ch}">0.00V</span>
           </div>
-          <input type="range" class="analog-slider-input" id="slider-analog-${ch}" min="0" max="1023" value="0">
+          <input type="range" class="analog-slider-input" id="slider-analog-${ch}" min="0" max="${adcVref}" step="0.05" value="0">
         `;
 
         const slider = item.querySelector(`#slider-analog-${ch}`);
@@ -323,7 +328,7 @@ class SimulationRackManager {
 
         slider.addEventListener("input", () => {
           const val = Number(slider.value);
-          valBadge.textContent = String(val);
+          valBadge.textContent = `${val.toFixed(2)}V`;
           this.engine?.setAnalogInput(ch, val);
         });
 
