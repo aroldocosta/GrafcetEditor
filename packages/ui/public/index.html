@@ -22,7 +22,8 @@
       </div>
       <button type="button" class="platform-badge-btn" id="platform-badge-btn" onclick="showPlatformModal({ mode: 'switch' })" title="Alterar plataforma de hardware ou configurar pinos">
         <span class="platform-dot" style="background:#0284c7;"></span>
-        <span>uServer03 (BES) · MQTT R1-R8</span>
+        <span>Plataforma: uServer03 (BES) · MQTT R1-R8</span>
+        <span aria-hidden="true">▾</span>
       </button>
     </div>
 
@@ -46,9 +47,9 @@
       <div class="toolbar-divider"></div>
 
       <div class="toolbar-group">
-        <button class="top-btn btn-compile" onclick="doCompile()" title="Compilar GRAFCET e gerar lógica booleana">
+        <button class="top-btn btn-compile" onclick="doCompile()" title="Gerar código-fonte a partir do GRAFCET">
           <span class="btn-icon">⚙️</span>
-          <span>COMPILAR</span>
+          <span>GERAR CÓDIGO</span>
         </button>
       </div>
 

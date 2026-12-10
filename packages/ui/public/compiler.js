@@ -1233,7 +1233,7 @@ function showCompileModal(compileDataOrCode) {
   modal.innerHTML = `
     <div class="compile-modal-header">
       <div>
-        <h2 id="compile-modal-title" style="margin:0;">Código Compilado (code_param.cfg)</h2>
+        <h2 id="compile-modal-title" style="margin:0;">Código Gerado (code_param.cfg)</h2>
         <div id="compile-modal-subtitle" style="font-size:12.5px; color:#64748b; margin-top:4px;"></div>
       </div>
       <div class="target-tabs" role="tablist">
@@ -1293,7 +1293,7 @@ function showCompileModal(compileDataOrCode) {
     tabArdBtn.classList.toggle('active', activeTarget === 'ARD');
 
     if (activeTarget === 'BES') {
-      titleEl.textContent = 'Código Compilado (code_param.cfg)';
+      titleEl.textContent = 'Código Gerado (code_param.cfg)';
       subtitleEl.textContent = 'Boolean Expression Script — exclusivo para interpretador uServer03 (OficinaBR).';
       currentCode = besCode || '// Diagrama excede limites padrão do uServer03.';
       currentFilename = 'code_param.cfg';
@@ -1313,7 +1313,7 @@ function showCompileModal(compileDataOrCode) {
         bannerEl.innerHTML = '';
       }
     } else {
-      titleEl.textContent = `Código Compilado (${payload.ardOutput ? payload.ardOutput.filename : 'grafcet.ino'})`;
+      titleEl.textContent = `Código Gerado (${payload.ardOutput ? payload.ardOutput.filename : 'grafcet.ino'})`;
       subtitleEl.textContent = activeProfile && activeProfile.supportsARD
         ? `Wiring/C++ não-bloqueante para ${activeProfile.name} (pronto para Arduino IDE / PlatformIO).`
         : 'Wiring/C++ standalone para Arduino Nano/Uno, Mega, ESP-12 e ESP32.';

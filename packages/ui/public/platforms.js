@@ -563,7 +563,8 @@
         : `${p.shortName} · MQTT R1-R${p.limits.maxRemoteInputs}`;
       badgeBtn.innerHTML = `
         <span class="platform-dot" style="background:${p.badgeColor};"></span>
-        <span>${summary}</span>
+        <span>Plataforma: ${summary}</span>
+        <span aria-hidden="true">▾</span>
       `;
       badgeBtn.title = `Plataforma ativa: ${p.name} (Clique para trocar ou configurar pinos)`;
     }
@@ -716,25 +717,43 @@
       render();
     }
 
+    function splitPinLabel(label) {
+      const match = /^(.+?)\s*\(([^)]+)\)\s*$/.exec(String(label || ''));
+      if (!match) return { shortLabel: String(label || ''), detail: '' };
+      return { shortLabel: match[1].trim(), detail: match[2].trim() };
+    }
+
     function renderPinGroup(profile, role, title, limit) {
       const channels = getSortedChannels(draftHw.pins[role]);
       const rows = channels.map((ch) => {
         const currentPin = draftHw.pins[role][ch];
         const opts = getAvailablePinsForRole(profile, role, ch);
         const selectedPinMeta = opts.find((o) => o.id === currentPin);
+        const selectedParsed = selectedPinMeta ? splitPinLabel(selectedPinMeta.label) : { shortLabel: '', detail: '' };
         const optionsHtml = opts.map((pin) => {
           const disabledAttr = pin.taken ? 'disabled' : '';
           const takenText = pin.taken ? ' (em uso)' : '';
-          return `<option value="${pin.id}" ${pin.id === currentPin ? 'selected' : ''} ${disabledAttr}>${pin.label}${takenText}</option>`;
+          const { shortLabel } = splitPinLabel(pin.label);
+          return `<option value="${pin.id}" ${pin.id === currentPin ? 'selected' : ''} ${disabledAttr}>${shortLabel}${takenText}</option>`;
         }).join('');
+
+        const infoParts = [];
+        if (selectedParsed.detail) infoParts.push(selectedParsed.detail);
+        if (selectedPinMeta && selectedPinMeta.warning) infoParts.push(`Alerta: ${selectedPinMeta.warning}`);
+        const infoTooltip = infoParts.join(' — ');
+        const infoBadgeHtml = selectedPinMeta && selectedPinMeta.warning
+          ? `<span class="pin-warn-badge" title="${infoTooltip}" aria-label="${infoTooltip}">⚠️</span>`
+          : selectedParsed.detail
+            ? `<span class="pin-info-badge" title="${infoTooltip}" aria-label="${infoTooltip}">i</span>`
+            : '';
 
         return `
           <div class="pin-row">
             <span class="pin-channel-tag">${role}${ch}</span>
-            <select class="pin-select" data-role="${role}" data-ch="${ch}">
+            <select class="pin-select" data-role="${role}" data-ch="${ch}" title="${selectedPinMeta ? selectedPinMeta.label : ''}">
               ${optionsHtml}
             </select>
-            ${selectedPinMeta && selectedPinMeta.warning ? `<span class="pin-warn-badge" title="${selectedPinMeta.warning}">⚠️</span>` : ''}
+            ${infoBadgeHtml}
             <button type="button" class="pin-del-btn" data-role="${role}" data-ch="${ch}" title="Remover ${role}${ch}">×</button>
           </div>
         `;
