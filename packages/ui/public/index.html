@@ -3,16 +3,26 @@
 
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e293b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="GrafcetEditor" />
   <title>GRAFCET & Ladder Editor</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="modal.css?v=24">
   <link rel="stylesheet" href="style.css?v=26" />
   <link rel="stylesheet" href="ladder.css?v=28" />
   <link rel="stylesheet" href="simulation-rack.css?v=28" />
+  <link rel="stylesheet" href="mobile.css?v=29" />
 </head>
 
 <body>
   <header id="top-bar">
     <div class="top-bar-left">
+      <button type="button" class="mobile-only-btn" id="btn-mobile-palette" title="Abrir/Fechar Paleta" aria-label="Paleta">🧰</button>
       <div class="app-brand">
         <span class="brand-icon">⚡</span>
         <span class="brand-title">GRAFCET Editor</span>
@@ -70,8 +80,29 @@
         </button>
         <span class="sim-status-badge stopped" id="sim-status-display" style="display: none;">PARADO</span>
       </div>
+
+      <button type="button" class="mobile-only-btn" id="btn-mobile-menu" title="Menu de Ações" aria-label="Menu">⋮</button>
     </div>
   </header>
+
+  <div id="mobile-drawer-backdrop" aria-hidden="true"></div>
+
+  <div id="mobile-menu-dropdown" role="menu" aria-label="Menu Principal Mobile">
+    <div class="mobile-menu-header">
+      <div class="mobile-menu-project" id="mobile-project-summary">📄 Sem título</div>
+      <button type="button" class="mobile-menu-platform-btn" id="mobile-platform-btn" onclick="showPlatformModal({ mode: 'switch' })">
+        Plataforma: uServer03
+      </button>
+    </div>
+    <div class="mobile-menu-actions">
+      <button type="button" class="mobile-menu-item" id="btn-mobile-new"><span>📄</span> Novo Projeto</button>
+      <button type="button" class="mobile-menu-item" id="btn-mobile-open"><span>📂</span> Abrir Projeto (.json)</button>
+      <button type="button" class="mobile-menu-item" id="btn-mobile-save"><span>💾</span> Salvar Projeto</button>
+      <button type="button" class="mobile-menu-item" id="btn-mobile-compile"><span>⚙️</span> Gerar Código</button>
+      <button type="button" class="mobile-menu-item" id="btn-mobile-fit-content"><span>🎯</span> Enquadrar Diagrama</button>
+      <button type="button" class="mobile-menu-item install-item" id="btn-mobile-install-pwa" style="display: none;"><span>📲</span> Instalar App</button>
+    </div>
+  </div>
 
   <div id="platform-issues-banner" class="platform-issues-banner" style="display: none;"></div>
 
@@ -281,6 +312,7 @@
         <span>🎛️ PAINEL DE E/S DO SIMULADOR (RACK INDUSTRIAL)</span>
       </div>
       <div class="dock-controls">
+        <button type="button" class="dock-toggle-btn mobile-autofollow-btn" id="dock-autofollow-btn" title="Centralizar automaticamente na etapa ativa">🎯 Seguir</button>
         <button class="dock-toggle-btn" id="dock-toggle-btn">▼ Recolher</button>
       </div>
     </div>
@@ -299,6 +331,7 @@
   <script src="simulation-engine.js?v=24"></script>
   <script src="simulation-rack.js?v=27"></script>
   <script src="script.js?v=24"></script>
+  <script src="mobile-pwa.js?v=29"></script>
 </body>
 
 </html>

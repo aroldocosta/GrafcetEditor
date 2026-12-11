@@ -30,6 +30,7 @@ class SimulationRackManager {
       if (!this.dockEl) return;
       this.isDockCollapsed = !this.isDockCollapsed;
       this.dockEl.classList.toggle("collapsed", this.isDockCollapsed);
+      document.body.classList.toggle("sim-dock-collapsed", this.isDockCollapsed);
       if (toggleBtn) {
         toggleBtn.textContent = this.isDockCollapsed ? "▲ Expandir" : "▼ Recolher";
       }
@@ -66,6 +67,7 @@ class SimulationRackManager {
       this.dockEl.classList.remove("collapsed");
       this.isDockCollapsed = false;
     }
+    document.body.classList.remove("sim-dock-collapsed");
     document.body.classList.add("sim-mode-active");
 
     // Iniciar o loop de scan automático (50ms)
@@ -82,7 +84,8 @@ class SimulationRackManager {
     if (this.dockEl) {
       this.dockEl.style.display = "none";
     }
-    document.body.classList.remove("sim-mode-active");
+    document.body.classList.remove("sim-mode-active", "sim-dock-collapsed");
+    this._lastActiveStepsKey = "";
     this.clearCanvasHighlights();
   }
 
@@ -570,6 +573,16 @@ class SimulationRackManager {
       const isActive = state.activeSteps.includes(stepId) || (!isNaN(visualId) && state.activeSteps.includes(visualId));
       b.classList.toggle("sim-active-step", isActive);
     });
+
+    const activeKey = Array.isArray(state.activeSteps) ? state.activeSteps.join(",") : "";
+    if (activeKey !== this._lastActiveStepsKey) {
+      this._lastActiveStepsKey = activeKey;
+      window.dispatchEvent(
+        new CustomEvent("grafcet:active-steps", {
+          detail: { activeSteps: state.activeSteps || [] }
+        })
+      );
+    }
 
     // Atualizar Transições Franqueáveis (.sim-ready)
     const transBars = canvasEl.querySelectorAll(".transition, .branch-transition");

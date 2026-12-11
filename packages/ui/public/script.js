@@ -1621,6 +1621,9 @@ setInterval(updateStepsView, 100);
 
 function syncWorkspaceLanguageUI(lang) {
   const activeLang = lang === "ladder" ? "ladder" : "grafcet";
+  document.body.classList.toggle("lang-ladder", activeLang === "ladder");
+  document.body.classList.toggle("lang-grafcet", activeLang !== "ladder");
+
   const grafcetPalette = document.getElementById("palette");
   const grafcetViewport = document.getElementById("canvas-viewport");
   const ladderPalette = document.getElementById("ladder-palette");
@@ -1934,6 +1937,9 @@ function restoreDiagram(data) {
 
   updateStepsView();
   if (typeof updatePlatformToolbarUI === "function") updatePlatformToolbarUI();
+  if (window.innerWidth <= 768 && (!data.language || data.language === "grafcet")) {
+    requestAnimationFrame(() => zoomToContent());
+  }
   return true;
 }
 
@@ -2160,7 +2166,11 @@ setTimeout(() => {
     syncWorkspaceLanguageUI(activeLang);
   }
   updateCanvasWrapperSize();
-  centerCanvasViewport();
+  if (window.innerWidth <= 768) {
+    requestAnimationFrame(() => zoomToContent());
+  } else {
+    centerCanvasViewport();
+  }
   if (window.simulationRack) {
     window.simulationRack.init();
   }
@@ -2251,6 +2261,61 @@ function zoomToFit() {
     centerCanvasViewport();
   }, 50);
 }
+
+function zoomToContent() {
+  if (!viewport || !canvas) return;
+  const items = canvas.querySelectorAll(".box, .action-box");
+  if (!items || items.length === 0) {
+    setZoom(window.innerWidth <= 768 ? 0.75 : 1.0);
+    if (window.innerWidth <= 768) {
+      viewport.scrollTo({ left: 0, top: 0, behavior: "smooth" });
+    } else {
+      centerCanvasViewport();
+    }
+    return;
+  }
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  items.forEach((el) => {
+    const x = parseFloat(el.style.left) || 0;
+    const y = parseFloat(el.style.top) || 0;
+    const w = el.offsetWidth || 100;
+    const h = el.offsetHeight || 100;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x + w > maxX) maxX = x + w;
+    if (y + h > maxY) maxY = y + h;
+  });
+
+  const margin = 48;
+  const contentW = Math.max(120, maxX - minX + margin * 2);
+  const contentH = Math.max(120, maxY - minY + margin * 2);
+  const fitX = (viewport.clientWidth - 24) / contentW;
+  const fitY = (viewport.clientHeight - 24) / contentH;
+  const targetZoom = Math.round(Math.min(Math.max(Math.min(fitX, fitY), 0.30), 1.15) * 100) / 100;
+
+  setZoom(targetZoom);
+
+  requestAnimationFrame(() => {
+    const canvasOffset = 60;
+    const centerX = canvasOffset + ((minX + maxX) / 2) * currentZoom;
+    const centerY = canvasOffset + ((minY + maxY) / 2) * currentZoom;
+    viewport.scrollTo({
+      left: Math.max(0, centerX - viewport.clientWidth / 2),
+      top: Math.max(0, centerY - viewport.clientHeight / 2),
+      behavior: "smooth"
+    });
+  });
+}
+
+window.getCurrentZoom = () => currentZoom;
+window.setZoom = setZoom;
+window.zoomToContent = zoomToContent;
+window.saveDiagramToStorage = saveDiagramToStorage;
 
 function centerCanvasViewport() {
   if (!viewport || !canvas) return;
@@ -2435,6 +2500,8 @@ document.getElementById("nav-right")?.addEventListener("click", () => {
 document.getElementById("nav-center")?.addEventListener("click", e => {
   if (e.shiftKey || e.ctrlKey) {
     zoomToFit();
+  } else if (window.innerWidth <= 768) {
+    zoomToContent();
   } else {
     centerCanvasViewport();
   }
@@ -2581,6 +2648,8 @@ function toggleSimulationMode() {
       rack.startSimulation(ir);
     }
 
+    window.dispatchEvent(new CustomEvent("grafcet:simulation-state", { detail: { active: true } }));
+
     if (typeof showToast === "function") {
       showToast("Simulação iniciada! Use o Rack de E/S ou clique nas etapas para forçar.", 3500);
     }
@@ -2605,6 +2674,8 @@ function toggleSimulationMode() {
     if (rack) {
       rack.stopSimulation();
     }
+
+    window.dispatchEvent(new CustomEvent("grafcet:simulation-state", { detail: { active: false } }));
 
     if (typeof showToast === "function") {
       showToast("Simulação finalizada.", 2000);
