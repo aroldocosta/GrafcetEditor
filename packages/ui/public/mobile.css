@@ -194,6 +194,11 @@
     display: block;
   }
 
+  body.mobile-palette-dragging #mobile-drawer-backdrop {
+    pointer-events: none !important;
+    opacity: 0.15;
+  }
+
   /* Paletas como Drawer Off-Canvas (NÃO sobrescrever display para respeitar syncWorkspaceLanguageUI) */
   #palette,
   #ladder-palette {
@@ -502,6 +507,47 @@
 
   .ladder-rung-actions {
     margin-left: auto;
+  }
+
+  .ld-mini-icon-btn {
+    padding: 4px 6px;
+    min-width: 34px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ld-mini-icon-btn .ld-mini-label {
+    display: none;
+  }
+
+  .ld-mini-icon-btn .ld-mini-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #ladder-palette .ladder-coil-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+
+  #ladder-palette .ld-coil-btn {
+    justify-content: center;
+    padding: 7px 6px;
+  }
+
+  #ladder-palette .ld-coil-btn .ld-tool-label {
+    display: none;
+  }
+
+  #ladder-palette .ld-coil-btn .ld-sym {
+    background: transparent;
+    border: none;
+    padding: 0;
+    min-width: 0;
   }
 
   .ladder-rung-diagram {

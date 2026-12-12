@@ -74,6 +74,7 @@ palette.querySelectorAll(".box").forEach(box => {
     else if (box.classList.contains("and_convergence")) type = "and_convergence";
 
     _draggedType = type;
+    document.body.classList.add("mobile-palette-dragging");
 
     if (e.dataTransfer) {
       e.dataTransfer.setData("type", type);
@@ -94,23 +95,18 @@ palette.querySelectorAll(".box").forEach(box => {
 
   box.addEventListener("dragend", () => {
     _draggedType = null;
+    document.body.classList.remove("mobile-palette-dragging");
   });
 });
 
-function handleCanvasDrop(e) {
-  e.preventDefault();
-  e.stopPropagation();
+function insertGrafcetComponent(type, left, top) {
   if (isSimulationActive) {
     if (typeof showToast === "function") {
       showToast("Modo Simulação ativo. Pare a simulação para adicionar novos elementos.");
     }
-    return;
+    return null;
   }
-  let type = e.dataTransfer ? e.dataTransfer.getData("type") : null;
-  if (!type) {
-    type = _draggedType || "active_step";
-  }
-  if (!type || typeof type !== "string") return;
+  if (!type || typeof type !== "string") return null;
 
   if (type === "start_step" || type === "active_step") {
     const realStepsCount = stepsList.filter(s => s.type === "start_step" || s.type === "active_step").length;
@@ -118,18 +114,12 @@ function handleCanvasDrop(e) {
     const maxSteps = activeProfile ? activeProfile.limits.maxSteps : 127;
     if (realStepsCount >= maxSteps) {
       alert(`Limite de ${maxSteps} etapas atingido para a plataforma ${activeProfile ? activeProfile.shortName : 'uServer03'}.`);
-      return;
+      return null;
     }
   }
 
   const template = palette.querySelector(`.${type}`);
-  if (!template) return;
-
-  const rect = canvas.getBoundingClientRect();
-  const isBranch = type === "or_divergence" || type === "or_convergence" || type === "and_divergence" || type === "and_convergence";
-  const boxWidth = isBranch ? 360 : 100;
-  const left = (e.clientX - rect.left) / currentZoom - (boxWidth / 2);
-  const top = (e.clientY - rect.top) / currentZoom - 30;
+  if (!template) return null;
 
   const clone = template.cloneNode(true);
   clone.style.position = "absolute";
@@ -177,6 +167,67 @@ function handleCanvasDrop(e) {
 
   printSteps();
   debouncedSaveDiagram();
+  return step;
+}
+
+function insertGrafcetComponentAtViewportCenter(type) {
+  if (!canvas || !viewport) return null;
+  const isBranch = type === "or_divergence" || type === "or_convergence" || type === "and_divergence" || type === "and_convergence";
+  const boxWidth = isBranch ? 360 : 100;
+  const boxHeight = isBranch ? 60 : 100;
+
+  const vpRect = viewport.getBoundingClientRect();
+  const cRect = canvas.getBoundingClientRect();
+  const centerX = (vpRect.left + vpRect.width / 2 - cRect.left) / currentZoom;
+  const centerY = (vpRect.top + vpRect.height / 2 - cRect.top) / currentZoom;
+
+  let left = Math.round(Math.min(Math.max(centerX - boxWidth / 2, 20), 3050));
+  let top = Math.round(Math.min(Math.max(centerY - boxHeight / 2, 20), 2250));
+
+  const existingBoxes = Array.from(canvas.querySelectorAll(".box"));
+  let attempts = 0;
+  while (
+    attempts < 30 &&
+    existingBoxes.some(b => {
+      const bx = parseFloat(b.style.left) || 0;
+      const by = parseFloat(b.style.top) || 0;
+      return Math.hypot(bx - left, by - top) < 30;
+    })
+  ) {
+    top += 120;
+    if (top > 2250) {
+      top = 60;
+      left = Math.min(3050, left + 140);
+    }
+    attempts++;
+  }
+
+  return insertGrafcetComponent(type, left, top);
+}
+
+window.insertGrafcetComponent = insertGrafcetComponent;
+window.insertGrafcetComponentAtViewportCenter = insertGrafcetComponentAtViewportCenter;
+
+function handleCanvasDrop(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  document.body.classList.remove("mobile-palette-dragging");
+
+  let type = e.dataTransfer ? e.dataTransfer.getData("type") : null;
+  if (!type) {
+    type = _draggedType || "active_step";
+  }
+
+  const rect = canvas.getBoundingClientRect();
+  const isBranch = type === "or_divergence" || type === "or_convergence" || type === "and_divergence" || type === "and_convergence";
+  const boxWidth = isBranch ? 360 : 100;
+  const left = (e.clientX - rect.left) / currentZoom - (boxWidth / 2);
+  const top = (e.clientY - rect.top) / currentZoom - 30;
+
+  const inserted = insertGrafcetComponent(type, left, top);
+  if (inserted) {
+    document.body.classList.remove("mobile-palette-open");
+  }
   _draggedType = null;
 }
 

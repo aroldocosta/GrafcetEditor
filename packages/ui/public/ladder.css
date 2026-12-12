@@ -22,6 +22,12 @@
   gap: 6px;
 }
 
+.ladder-coil-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .ladder-palette-header {
   font-size: 11px;
   font-weight: 700;
@@ -78,6 +84,14 @@
   border-radius: 4px;
   padding: 2px 4px;
   color: #0f172a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ld-palette-svg,
+.ld-mini-svg {
+  display: block;
 }
 
 .ladder-tool-btn.primary .ld-sym {
@@ -234,6 +248,10 @@
   background: #ffffff;
   color: #334155;
   cursor: pointer;
+}
+
+.ld-mini-icon {
+  display: none;
 }
 
 .ld-mini-btn:hover {

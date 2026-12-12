@@ -15,6 +15,7 @@
   const paletteBtn = document.getElementById("btn-mobile-palette");
   const menuBtn = document.getElementById("btn-mobile-menu");
   const backdrop = document.getElementById("mobile-drawer-backdrop");
+  const grafcetPalette = document.getElementById("palette");
   const ladderPalette = document.getElementById("ladder-palette");
 
   function closeDrawers() {
@@ -81,6 +82,26 @@
     } else if (typeof window.zoomToFit === "function") {
       window.zoomToFit();
     }
+  });
+
+  // Inserção por toque/clique na paleta GRAFCET no mobile
+  grafcetPalette?.addEventListener("click", (e) => {
+    if (!isCompactViewport()) return;
+    const box = e.target.closest(".box");
+    if (!box) return;
+
+    let type = "active_step";
+    if (box.classList.contains("start_step")) type = "start_step";
+    else if (box.classList.contains("active_step")) type = "active_step";
+    else if (box.classList.contains("or_divergence")) type = "or_divergence";
+    else if (box.classList.contains("or_convergence")) type = "or_convergence";
+    else if (box.classList.contains("and_divergence")) type = "and_divergence";
+    else if (box.classList.contains("and_convergence")) type = "and_convergence";
+
+    if (typeof window.insertGrafcetComponentAtViewportCenter === "function") {
+      window.insertGrafcetComponentAtViewportCenter(type);
+    }
+    closeDrawers();
   });
 
   // Fechar drawer Ladder automaticamente após inserir ferramenta no mobile

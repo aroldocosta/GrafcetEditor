@@ -797,6 +797,37 @@
     `;
   }
 
+  function renderMiniActionSvg(kind) {
+    if (kind === 'contact') {
+      return `
+        <svg class="ld-mini-svg" width="26" height="16" viewBox="0 0 32 20" aria-hidden="true">
+          <line x1="1" y1="10" x2="10" y2="10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          <line x1="10" y1="3" x2="10" y2="17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          <line x1="22" y1="3" x2="22" y2="17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          <line x1="22" y1="10" x2="31" y2="10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+      `;
+    }
+    if (kind === 'parallel') {
+      return `
+        <svg class="ld-mini-svg" width="26" height="16" viewBox="0 0 32 20" aria-hidden="true">
+          <line x1="7" y1="10" x2="15" y2="10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+          <line x1="15" y1="3" x2="15" y2="17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          <line x1="15" y1="4" x2="24" y2="4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+          <line x1="15" y1="16" x2="24" y2="16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+        </svg>
+      `;
+    }
+    return `
+      <svg class="ld-mini-svg" width="26" height="16" viewBox="0 0 32 20" aria-hidden="true">
+        <line x1="1" y1="10" x2="7" y2="10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        <path d="M 12 3 A 5 7 0 0 0 12 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+        <path d="M 20 3 A 5 7 0 0 1 20 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+        <line x1="25" y1="10" x2="31" y2="10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+      </svg>
+    `;
+  }
+
   function renderNode(node, rungIndex) {
     if (!node) return document.createTextNode('');
     const energized = isNodeEnergized(node.id);
@@ -1025,8 +1056,9 @@
 
       const btnAddContact = document.createElement('button');
       btnAddContact.type = 'button';
-      btnAddContact.className = 'ld-mini-btn';
-      btnAddContact.textContent = '+ Contato';
+      btnAddContact.className = 'ld-mini-btn ld-mini-icon-btn';
+      btnAddContact.innerHTML = `<span class="ld-mini-icon">${renderMiniActionSvg('contact')}</span><span class="ld-mini-label">+ Contato</span>`;
+      btnAddContact.setAttribute('aria-label', 'Adicionar contato NA em série neste rung');
       btnAddContact.title = 'Adicionar contato NA em série neste rung';
       btnAddContact.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1035,8 +1067,9 @@
 
       const btnAddBranch = document.createElement('button');
       btnAddBranch.type = 'button';
-      btnAddBranch.className = 'ld-mini-btn';
-      btnAddBranch.textContent = '+ Paralelo';
+      btnAddBranch.className = 'ld-mini-btn ld-mini-icon-btn';
+      btnAddBranch.innerHTML = `<span class="ld-mini-icon">${renderMiniActionSvg('parallel')}</span><span class="ld-mini-label">+ Paralelo</span>`;
+      btnAddBranch.setAttribute('aria-label', 'Criar ramo paralelo (OR) no contato selecionado ou no rung');
       btnAddBranch.title = 'Criar ramo paralelo (OR) no contato selecionado ou no rung';
       btnAddBranch.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1045,8 +1078,9 @@
 
       const btnAddCoil = document.createElement('button');
       btnAddCoil.type = 'button';
-      btnAddCoil.className = 'ld-mini-btn';
-      btnAddCoil.textContent = '+ Saída';
+      btnAddCoil.className = 'ld-mini-btn ld-mini-icon-btn';
+      btnAddCoil.innerHTML = `<span class="ld-mini-icon">${renderMiniActionSvg('coil')}</span><span class="ld-mini-label">+ Saída</span>`;
+      btnAddCoil.setAttribute('aria-label', 'Adicionar bobina de saída neste rung');
       btnAddCoil.title = 'Adicionar bobina de saída neste rung';
       btnAddCoil.addEventListener('click', (e) => {
         e.stopPropagation();
