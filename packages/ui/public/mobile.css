@@ -551,7 +551,7 @@
   }
 
   .ladder-rung-diagram {
-    padding: 24px 8px 14px 8px;
+    padding: 14px 8px 14px 8px;
     min-height: 82px;
     -webkit-overflow-scrolling: touch;
   }

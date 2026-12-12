@@ -801,29 +801,28 @@
     if (kind === 'contact') {
       return `
         <svg class="ld-mini-svg" width="26" height="16" viewBox="0 0 32 20" aria-hidden="true">
-          <line x1="1" y1="10" x2="10" y2="10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-          <line x1="10" y1="3" x2="10" y2="17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
-          <line x1="22" y1="3" x2="22" y2="17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
-          <line x1="22" y1="10" x2="31" y2="10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          <line x1="5" y1="10" x2="11" y2="10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+          <line x1="11" y1="3" x2="11" y2="17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          <line x1="21" y1="3" x2="21" y2="17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          <line x1="21" y1="10" x2="27" y2="10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
         </svg>
       `;
     }
     if (kind === 'parallel') {
       return `
         <svg class="ld-mini-svg" width="26" height="16" viewBox="0 0 32 20" aria-hidden="true">
-          <line x1="7" y1="10" x2="15" y2="10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
-          <line x1="15" y1="3" x2="15" y2="17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
-          <line x1="15" y1="4" x2="24" y2="4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
-          <line x1="15" y1="16" x2="24" y2="16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+          <line x1="7" y1="4" x2="25" y2="4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+          <line x1="16" y1="4" x2="16" y2="16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+          <line x1="16" y1="16" x2="25" y2="16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
         </svg>
       `;
     }
     return `
       <svg class="ld-mini-svg" width="26" height="16" viewBox="0 0 32 20" aria-hidden="true">
-        <line x1="1" y1="10" x2="7" y2="10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        <line x1="3" y1="10" x2="7" y2="10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
         <path d="M 12 3 A 5 7 0 0 0 12 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
         <path d="M 20 3 A 5 7 0 0 1 20 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
-        <line x1="25" y1="10" x2="31" y2="10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        <line x1="25" y1="10" x2="29" y2="10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
       </svg>
     `;
   }
@@ -934,8 +933,9 @@
     const energized = isNodeEnergized(output.id);
     const isSel = state.selected.kind === 'output' && state.selected.rungIndex === rungIndex && state.selected.itemId === output.id;
 
+    const isBlockNode = output.kind === 'timer' || output.kind === 'counter';
     const box = document.createElement('div');
-    box.className = `ld-node-box${isSel ? ' ld-selected' : ''}${energized ? ' ld-energized' : ''}`;
+    box.className = `ld-node-box${isBlockNode ? ' ld-block-node' : ''}${isSel ? ' ld-selected' : ''}${energized ? ' ld-energized' : ''}`;
     box.dataset.outputId = output.id;
     box.dataset.rungIndex = String(rungIndex);
 

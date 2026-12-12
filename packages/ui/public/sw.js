@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grafcet-editor-v32';
+const CACHE_NAME = 'grafcet-editor-v34';
 
 const PRECACHE_URLS = [
   './',
@@ -10,16 +10,16 @@ const PRECACHE_URLS = [
   './icons/apple-touch-icon.png',
   './modal.css?v=24',
   './style.css?v=26',
-  './ladder.css?v=29',
+  './ladder.css?v=30',
   './simulation-rack.css?v=28',
-  './mobile.css?v=31',
+  './mobile.css?v=32',
   './core-bundle.js?v=24',
   './step.js?v=24',
   './transition.js?v=24',
   './action.js?v=24',
   './platforms.js?v=24',
   './compiler.js?v=24',
-  './ladder-editor.js?v=30',
+  './ladder-editor.js?v=32',
   './simulation-engine.js?v=24',
   './simulation-rack.js?v=27',
   './script.js?v=25',
