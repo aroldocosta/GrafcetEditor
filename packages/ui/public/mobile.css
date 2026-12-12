@@ -557,7 +557,7 @@
   }
 
   .ld-rung-body {
-    min-width: 260px;
+    min-width: max-content;
   }
 
   .ld-wire {

@@ -278,6 +278,7 @@
 .ld-power-rail {
   width: 5px;
   min-width: 5px;
+  flex-shrink: 0;
   background: #1e293b;
   border-radius: 2px;
   position: relative;
@@ -293,10 +294,10 @@
 }
 
 .ld-rung-body {
-  flex: 1;
+  flex: 1 0 auto;
   display: flex;
   align-items: flex-start;
-  min-width: 320px;
+  min-width: max-content;
 }
 
 .ld-wire {
